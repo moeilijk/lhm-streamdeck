@@ -23,6 +23,7 @@ import (
 
 // Plugin handles information between the sensor source and Stream Deck
 type Plugin struct {
+	clockContexts   map[string]*clockState
 	scaleResetBusy  map[string]bool
 	scaleResetAfter map[string]uint64
 	mu              sync.RWMutex // protects maps and cached state below
@@ -136,6 +137,9 @@ func NewPlugin(port, uuid, event, info string) (*Plugin, error) {
 func (p *Plugin) RunForever() error {
 	defer p.backend.Stop()
 
+	clockDone := make(chan struct{})
+	defer close(clockDone)
+	go p.runClocks(clockDone)
 	p.sd.SetDelegate(p)
 	p.am.Run(p.updateTiles, p.updateAuxTiles)
 

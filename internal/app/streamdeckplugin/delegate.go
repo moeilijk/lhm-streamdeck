@@ -114,6 +114,10 @@ func (p *Plugin) OnWillAppear(event *streamdeck.EvWillAppear) {
 	// (default_profile_lhm.go).
 	defer p.followDefaultProfile()
 
+	if event.Action == clockAction {
+		p.setClockSettings(event.Context, event.Payload.Settings)
+		return
+	}
 	if event.Action == dialAction && event.Payload.Controller == "Encoder" {
 		p.handleDialWillAppear(event)
 		return
@@ -323,6 +327,12 @@ func (p *Plugin) OnWillAppear(event *streamdeck.EvWillAppear) {
 
 // OnWillDisappear event
 func (p *Plugin) OnWillDisappear(event *streamdeck.EvWillDisappear) {
+	if event.Action == clockAction {
+		p.mu.Lock()
+		delete(p.clockContexts, event.Context)
+		p.mu.Unlock()
+		return
+	}
 	if event.Action == dialAction && event.Payload.Controller == "Encoder" {
 		p.handleDialWillDisappear(event)
 		return
@@ -1154,6 +1164,10 @@ func (p *Plugin) OnDidReceiveSettings(event *streamdeck.EvDidReceiveSettings) {
 	// (default_profile_lhm.go).
 	defer p.followDefaultProfile()
 
+	if event.Action == clockAction {
+		p.setClockSettings(event.Context, event.Payload.Settings)
+		return
+	}
 	if !p.isSettingsAction(event.Action, event.Context) {
 		return
 	}
