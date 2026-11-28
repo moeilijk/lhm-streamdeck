@@ -72,7 +72,7 @@ node scripts/test-dial-reverse-live-e2e.js
 echo "test: Go targets (windows)"
 # Text-rendering tests load DejaVuSans-Bold.ttf from the package CWD; provide it
 # for the dial package and clean it up afterwards.
-dial_pkg="internal/app/lhmstreamdeckplugin"
+dial_pkg="internal/app/streamdeckplugin"
 if [ ! -f "$dial_pkg/DejaVuSans-Bold.ttf" ]; then
   cp DejaVuSans-Bold.ttf "$dial_pkg/DejaVuSans-Bold.ttf"
   trap 'rm -f "'"$dial_pkg"'/DejaVuSans-Bold.ttf"' EXIT
@@ -86,7 +86,7 @@ if [ -f /proc/sys/fs/binfmt_misc/WSLInterop ] || [ -f /proc/sys/fs/binfmt_misc/W
   echo "  (windows via WSL interop)"
   GOOS=windows GOARCH=amd64 GOCACHE=/tmp/go-build go test \
     "./cmd/${PRODUCT_BIN}_streamdeck_plugin" \
-    ./internal/app/lhmstreamdeckplugin \
+    ./internal/app/streamdeckplugin \
     ./pkg/streamdeck \
     "./internal/$PRODUCT_BIN/plugin" \
     "./cmd/$PRODUCT_BIN-bridge"
@@ -94,7 +94,7 @@ else
   echo "  (host GOOS)"
   GOCACHE=/tmp/go-build go test \
     "./cmd/${PRODUCT_BIN}_streamdeck_plugin" \
-    ./internal/app/lhmstreamdeckplugin \
+    ./internal/app/streamdeckplugin \
     ./pkg/streamdeck \
     "./internal/$PRODUCT_BIN/plugin" \
     "./cmd/$PRODUCT_BIN-bridge"

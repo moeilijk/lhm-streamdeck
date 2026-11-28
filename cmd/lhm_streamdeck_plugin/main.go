@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	plugin "github.com/moeilijk/lhm-streamdeck/internal/app/lhmstreamdeckplugin"
+	plugin "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
 )
 
 var port = flag.String("port", "", "The port that should be used to create the WebSocket")
