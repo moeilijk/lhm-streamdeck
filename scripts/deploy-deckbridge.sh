@@ -4,6 +4,10 @@
 set -euo pipefail
 
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# The emulator is shared with other projects: wait for a run that is using it.
+source "$root_dir/scripts/deckbridge-lock.sh"
+deckbridge_lock exclusive
 plugin_src="$root_dir/com.moeilijk.lhm.sdPlugin"
 plugin_dst="$HOME/.config/DeckBridge/plugins/com.moeilijk.lhm.sdPlugin"
 deckbridge_dir="$HOME/projects/GitHub/DeckBridge"
@@ -55,7 +59,7 @@ bash "$root_dir/scripts/stop-deckbridge.sh" "$companion_bin"
 
 if [[ -x "$companion_bin" ]]; then
   echo "start: lhm-companion on $host_ip:$companion_port"
-  setsid "$companion_bin" -port "$companion_port" >"$companion_log" 2>&1 </dev/null &
+  setsid "$companion_bin" -port "$companion_port" >"$companion_log" 2>&1 </dev/null 8>&- &
   sleep 1
   if curl -s -o /dev/null "http://$host_ip:$companion_port/data.json"; then
     echo "       companion serving http://$host_ip:$companion_port/data.json"
@@ -124,7 +128,7 @@ fi
 # ── start DeckBridge daemon ─────────────────────────────────────────────────
 echo "start: DeckBridge"
 cd "$deckbridge_dir"
-node dist/index.js >"$log_file" 2>&1 &
+node dist/index.js >"$log_file" 2>&1 8>&- &
 daemon_pid=$!
 
 # wait for dashboard URL to appear in log (max 15s)

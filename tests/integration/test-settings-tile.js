@@ -1,7 +1,7 @@
 'use strict';
 // Settings tile tests: connectionStatus, setPollInterval.
 //
-// Key index 50.
+// Key index 27.
 
 const {
   pass, fail, summary, sleep,

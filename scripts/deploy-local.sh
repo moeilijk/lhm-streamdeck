@@ -22,8 +22,9 @@ fi
 echo "build: $plugin_dir/lhm.exe"
 (
   cd "$root_dir"
-  GOOS=windows GOARCH=amd64 go build -o "$plugin_dir/lhm.exe" ./cmd/lhm_streamdeck_plugin
-  GOOS=windows GOARCH=amd64 go build -o "$plugin_dir/lhm-bridge.exe" ./cmd/lhm-bridge
+  # Same flags as the Makefile, so the hardware test runs the bytes a release ships.
+  GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -o "$plugin_dir/lhm.exe" ./cmd/lhm_streamdeck_plugin
+  GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -o "$plugin_dir/lhm-bridge.exe" ./cmd/lhm-bridge
 )
 
 echo "kill: Stream Deck + plugin processes"

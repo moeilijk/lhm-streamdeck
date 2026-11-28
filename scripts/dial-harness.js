@@ -1,4 +1,4 @@
-// Minimal Stream Deck WS host that drives the real lhm plugin and captures the
+// Minimal Stream Deck WS host that drives the real plugin and captures the
 // dial carousel catalog + feedback over the actual SDK protocol — without the
 // full DeckBridge daemon. Usage: node dial-harness.js <pluginBinary> <companionUrl>
 const { WebSocketServer } = require('ws')

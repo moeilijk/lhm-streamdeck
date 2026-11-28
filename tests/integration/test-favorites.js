@@ -1,7 +1,7 @@
 'use strict';
 // Favorites tests: toggle (save), apply, remove.
 //
-// Key indices 60–61.
+// Key indices 28–30.
 
 const {
   pass, fail, summary, sleep,

@@ -1,17 +1,22 @@
 'use strict';
-// Source profiles tests: add, update host/port, set default, remove.
+// Source profiles tests: add, update host/port, set default, remove, and what
+// a tile sees of them: the source list, the catalog per source and "Tile
+// source".
 //
-// Key index 70.
+// Key indices 9 and 31.
 
 const {
   pass, fail, summary, sleep,
   waitForDeckBridge, connectPI, waitForMessage, sendToPlugin,
-  createSlot, deleteSlot,
+  createSlot, deleteSlot, sdpi, getSlotSettings,
   mockReset, readGlobalSettings, ensureMockSourceProfile,
 } = require('./helpers');
 
 const SETTINGS_ACTION = 'com.moeilijk.lhm.settings';
+const READING_ACTION = 'com.moeilijk.lhm.reading';
 const KEY_SETTINGS = 31;
+const KEY_TILE = 9;
+const SENSOR = '/mockcpu/0';
 
 // Wait for a sendToPropertyInspector message containing sourceProfiles
 function waitForStatus(ws, timeoutMs = 8000) {
@@ -30,6 +35,7 @@ async function run() {
   console.log(`DeckBridge: wsPort=${wsPort} piPort=${piPort}`);
 
   await deleteSlot(piPort, KEY_SETTINGS);
+  await deleteSlot(piPort, KEY_TILE);
   await sleep(300);
 
   const settingsCtx = await createSlot(piPort, KEY_SETTINGS, SETTINGS_ACTION);
@@ -39,7 +45,14 @@ async function run() {
   await sleep(1500);
 
   const { ws, payload: initPayload } = await connectPI(wsPort, settingsCtx, SETTINGS_ACTION);
-  const initialProfiles = initPayload.sourceProfiles || [];
+  // A run that stopped halfway leaves its profile behind in the emulator's
+  // settings; remove those first, so they do not pile up.
+  let initialProfiles = initPayload.sourceProfiles || [];
+  for (const stale of initialProfiles.filter(p => p.name === 'Test Profile' || p.name === 'New Source')) {
+    const goneP = waitForStatus(ws);
+    sendToPlugin(ws, settingsCtx, SETTINGS_ACTION, { deleteSourceProfile: stale.id });
+    initialProfiles = (await goneP).sourceProfiles;
+  }
   const initialDefault  = initPayload.defaultSourceProfileId || '';
 
   console.log(`initial profiles: ${initialProfiles.length}, default: ${initialDefault}`);
@@ -109,6 +122,92 @@ async function run() {
   sendToPlugin(ws, settingsCtx, SETTINGS_ACTION, { setDefaultSourceProfile: initialDefault });
   await restoreP;
   await sleep(300);
+
+  // ── TEST 5-7: a tile and the sources ────────────────────────────────────────
+  // Two profiles exist here: the default one (the mock) and "Test Profile".
+  const tileCtx = await createSlot(piPort, KEY_TILE, READING_ACTION);
+  await sleep(800);
+  {
+    const { ws: tws } = await connectPI(wsPort, tileCtx, READING_ACTION);
+    const nextCatalog = () => waitForMessage(tws, msg => {
+      if (msg.event !== 'sendToPropertyInspector') return undefined;
+      const pl = msg.payload || {};
+      if (pl.catalog) return pl.catalog;
+    });
+    // The tile's stored settings are read from the emulator's profile, not
+    // through a second inspector connection: the emulator sends the plugin's
+    // answers to the newest connection of a tile only.
+    const sourcesOfReadings = catalog => [...new Set((catalog.readings || []).map(r => {
+      const i = String(r.sensorUid).indexOf('::');
+      return i >= 0 ? r.sensorUid.slice(0, i) : '';
+    }))];
+
+    let catalogP = nextCatalog();
+    sendToPlugin(tws, tileCtx, READING_ACTION, { sdpi_collection: { key: 'propertyInspectorConnected', value: 'property_inspector' } });
+    const first = await catalogP;
+    const reading = (first.readings || []).find(r => r.sensorUid === SENSOR);
+    if (!reading) { tws.close(); throw new Error(`no reading of ${SENSOR} in the catalog`); }
+    sdpi(tws, tileCtx, READING_ACTION, 'sensorSelect', SENSOR);
+    await sleep(500);
+    sdpi(tws, tileCtx, READING_ACTION, 'readingSelect', String(reading.id));
+    await sleep(800);
+
+    console.log('\n[test 5] the source list and the catalog per source');
+    const ids = (first.sources || []).map(src => src.id);
+    const names = (first.sources || []).map(src => src.name);
+    if (ids[0] === '' && names[0] === 'Default' && ids.includes(newProfile.id) && !ids.includes(initialDefault)) {
+      pass('test 5a — the default profile is listed once, as "Default", next to the other profile');
+    } else {
+      fail(`test 5a — sources ${JSON.stringify(first.sources)}, default profile ${initialDefault}`);
+    }
+    const firstSources = sourcesOfReadings(first);
+    if (first.source === '' && firstSources.length === 1 && firstSources[0] === '') {
+      pass('test 5b — the catalog of a tile on Default carries the readings of the default profile only');
+    } else {
+      fail(`test 5b — catalog source ${JSON.stringify(first.source)}, readings of ${JSON.stringify(firstSources)}`);
+    }
+
+    console.log('\n[test 6] tile source');
+    sendToPlugin(tws, tileCtx, READING_ACTION, { setTileSource: newProfile.id });
+    await sleep(1000);
+    let ts = getSlotSettings(tileCtx) || {};
+    if (ts.sensorUid === `${newProfile.id}::${SENSOR}` && String(ts.readingId) === String(reading.id)) {
+      pass('test 6a — the sensor moves to the other profile, the reading stays');
+    } else {
+      fail(`test 6a — sensorUid ${ts.sensorUid}, readingId ${ts.readingId}`);
+    }
+    catalogP = nextCatalog();
+    sendToPlugin(tws, tileCtx, READING_ACTION, { requestCatalogSource: '' });
+    const local = await catalogP;
+    const localSources = sourcesOfReadings(local);
+    if (local.source === '' && localSources.length === 1 && localSources[0] === '') {
+      pass('test 6b — requestCatalogSource returns the readings of the default profile');
+    } else {
+      fail(`test 6b — catalog source ${JSON.stringify(local.source)}, readings of ${JSON.stringify(localSources)}`);
+    }
+    sendToPlugin(tws, tileCtx, READING_ACTION, { setTileSource: '' });
+    await sleep(1000);
+    ts = getSlotSettings(tileCtx) || {};
+    if (ts.sensorUid === SENSOR) pass('test 6c — the sensor moves back to Default');
+    else fail(`test 6c — sensorUid ${ts.sensorUid}`);
+
+    console.log('\n[test 7] a tile on a profile that becomes the default');
+    sendToPlugin(tws, tileCtx, READING_ACTION, { setTileSource: newProfile.id });
+    await sleep(1000);
+    const becomeDefaultP = waitForStatus(ws);
+    sendToPlugin(ws, settingsCtx, SETTINGS_ACTION, { setDefaultSourceProfile: newProfile.id });
+    await becomeDefaultP;
+    await sleep(1000);
+    ts = getSlotSettings(tileCtx) || {};
+    if (ts.sensorUid === SENSOR) pass('test 7 — the tile is stored on Default once its profile is the default');
+    else fail(`test 7 — sensorUid ${ts.sensorUid}, expected ${SENSOR}`);
+    const backP = waitForStatus(ws);
+    sendToPlugin(ws, settingsCtx, SETTINGS_ACTION, { setDefaultSourceProfile: initialDefault });
+    await backP;
+    await sleep(300);
+    tws.close();
+  }
+  await deleteSlot(piPort, KEY_TILE);
 
   // ── TEST 4: Delete profile ────────────────────────────────────────────────────
   console.log('\n[test 4] delete profile');

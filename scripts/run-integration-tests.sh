@@ -12,6 +12,11 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$SCRIPT_DIR/.."
+
+# The emulator is shared with other projects: this run restarts it and needs
+# it until the last test, so it holds the lock for all of that.
+source "$SCRIPT_DIR/deckbridge-lock.sh"
+deckbridge_lock exclusive
 LOG_FILE="/tmp/deckbridge.log"
 MOCK_PID_FILE="/tmp/mock-sensor-server.pid"
 KEEP_ALIVE=false
@@ -64,7 +69,7 @@ echo "── mock sensor server ──"
 # Stop what an earlier run left behind (a stale mock, a daemon, plugin helpers)
 # so the binds below cannot fail and no test talks to an old process.
 bash "$SCRIPT_DIR/stop-deckbridge.sh" /tmp/mock-sensor-server
-/tmp/mock-sensor-server -port 9997 >/tmp/mock-sensor-server.log 2>&1 &
+/tmp/mock-sensor-server -port 9997 >/tmp/mock-sensor-server.log 2>&1 8>&- &
 echo $! > "$MOCK_PID_FILE"
 echo "mock-sensor-server started (PID $(cat $MOCK_PID_FILE))"
 # verify it's up (retry: bind/startup can take a moment)

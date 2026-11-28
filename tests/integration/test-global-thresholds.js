@@ -352,11 +352,13 @@ async function run() {
         }
       }
 
-      // 5d — Voltage type mismatch: LHM sends "Voltage", global stores "Volt"
-      // normalizeReadingType is defined inline above (same code as pi_utils.js)
+      // 5d — both canonical types and legacy long forms must normalize
       const voltageTypes = [
+        { raw: 'Volt',    expected: 'Volt' },
         { raw: 'Voltage', expected: 'Volt' },
+        { raw: 'Temp',    expected: 'Temp' },
         { raw: 'Fan',     expected: 'Fan' },
+        { raw: 'Usage',   expected: 'Usage' },
         { raw: 'Load',    expected: 'Usage' },
         { raw: 'Control', expected: 'Usage' },
         { raw: 'Clock',   expected: 'Clock' },
@@ -370,7 +372,7 @@ async function run() {
         }
       }
       if (type5dOk) {
-        pass('test 5d — all LHM type strings map correctly (Voltage→Volt, Load→Usage, etc.)');
+        pass('test 5d — all type strings normalize correctly (Voltage→Volt, Load→Usage, etc.)');
       }
     }
     piWs.close();

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Test for scripts/av-check.sh --list-files (issue #93): the executables to scan
+# Test for scripts/av-check.sh --list-files (lhm-streamdeck #93, hwinfo-streamdeck #116): the executables to scan
 # are found by content (PE or ELF magic) directly inside the .sdPlugin
 # directory, whatever their names, and nothing else is picked up.
 set -euo pipefail

@@ -2,7 +2,7 @@
 // Derived tile tests: global threshold auto-apply, suppress/unsuppress, settings persistence.
 // Derived tiles have no per-tile addThreshold UI; thresholds come from global thresholds only.
 //
-// Key indices 30–32.
+// Key indices 24–26.
 
 const {
   pass, fail, summary, sleep,

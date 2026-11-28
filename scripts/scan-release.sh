@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fetches the binaries of a published release, checks them against the hashes
 # recorded in release-hashes.txt and scans them for known vulnerabilities with
-# govulncheck in binary mode (issue #121, taken over from hwinfo-streamdeck #126).
+# govulncheck in binary mode (lhm-streamdeck #121, hwinfo-streamdeck #126).
 #
 # Usage: scripts/scan-release.sh [--out <dir>] [--only windows|linux] [<tag>]
 #   <tag>        release to scan; default: the latest release of the repository
@@ -25,15 +25,17 @@ repo="${RELEASE_REPO:-moeilijk/lhm-streamdeck}"
 hashes_file="${HASHES_FILE:-$root_dir/release-hashes.txt}"
 plugin_dir="com.moeilijk.lhm.sdPlugin"
 # The binaries of a release, as "<name in release-hashes.txt>:<file in the
-# package>:<which package>". A release has a Windows package and, since the
-# Linux build exists, a Linux package with "-linux" in its name. Releases
-# before that have only the first; the Linux entries are then skipped.
+# package>:<which package>[:optional]". A release has a Windows package and,
+# since the Linux build exists, a Linux package with "-linux" in its name.
+# Releases before that have only the first; the Linux entries are then
+# skipped. A binary marked optional was added to the package in a later
+# release: a package without it is not an error.
 binaries=(
   "lhm.exe:lhm.exe:windows"
   "lhm-bridge.exe:lhm-bridge.exe:windows"
   "linux/lhm:lhm:linux"
   "linux/lhm-bridge:lhm-bridge:linux"
-  "linux/lhm-companion:lhm-companion:linux"
+  "linux/lhm-companion:lhm-companion:linux:optional"
 )
 
 out=""
@@ -90,7 +92,7 @@ fi
 echo "release: $tag ($repo)"
 scanned=()
 for entry in "${binaries[@]}"; do
-  IFS=: read -r name file kind <<< "$entry"
+  IFS=: read -r name file kind optional <<< "$entry"
   if [[ -n "$only" && "$kind" != "$only" ]]; then
     continue
   fi
@@ -103,9 +105,7 @@ for entry in "${binaries[@]}"; do
   fi
   mkdir -p "$(dirname "$work/bin/$name")"
   if ! unzip -p "$package" "$plugin_dir/$file" > "$work/bin/$name" 2>/dev/null || [[ ! -s "$work/bin/$name" ]]; then
-    # lhm-companion is bundled from a certain release on; a package without
-    # it is not an error, a package without the plugin binaries is.
-    if [[ "$file" == "lhm-companion" ]]; then
+    if [[ "$optional" == "optional" ]]; then
       rm -f "$work/bin/$name"
       continue
     fi
