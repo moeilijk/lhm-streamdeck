@@ -76,13 +76,16 @@
 
   <div id="ui" class="sdpi-wrapper localbody hiddenx">
 
-    <div class="sdpi-heading">Source</div>
+    <div class="sdpi-heading" id="sourceHeading" style="display:none;">Source</div>
 
-    <div class="sdpi-item">
-      <div class="sdpi-item-label">Profile</div>
-      <select class="sdpi-item-value select" id="sourceProfileSelect">
-        <option value="">Default</option>
-      </select>
+    <div class="sdpi-item" id="sourceFilterRow" style="display:none;">
+      <div class="sdpi-item-label">Source</div>
+      <select class="sdpi-item-value select" id="sourceFilter" data-local-only="true"></select>
+    </div>
+
+    <div class="sdpi-item" id="tileSourceRow" style="display:none;">
+      <div class="sdpi-item-label">Tile source</div>
+      <select class="sdpi-item-value select" id="tileSource" data-local-only="true"></select>
     </div>
 
     <div class="sdpi-heading">Libre Hardware Monitor Sensors</div>
@@ -592,8 +595,8 @@
     </template>
   </div>
   <!-- <script src="echomd.js"></script> -->
-  <script src="pi_utils.js?v=V5-prep.28"></script>
-  <script src="index_pi.js?v=V5-prep.28"></script>
+  <script src="pi_utils.js?v=V5-prep.29"></script>
+  <script src="index_pi.js?v=V5-prep.29"></script>
 </body>
 
 </html>

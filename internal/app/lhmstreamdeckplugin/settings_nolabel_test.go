@@ -54,7 +54,6 @@ func TestSyncSettingsFillsLabelFromValidID(t *testing.T) {
 // GPU). The tile asks for an id that no longer exists.
 func staleIDPlugin(pollTime uint64) *Plugin {
 	p := &Plugin{
-		sources:          make(map[string]*sourceRuntime),
 		graphs:           make(map[string]*graph.Graph),
 		thresholdStates:  make(map[string]map[string]*thresholdRuntimeState),
 		thresholdSnoozes: make(map[string]*thresholdSnoozeState),
@@ -65,7 +64,9 @@ func staleIDPlugin(pollTime uint64) *Plugin {
 		divisorCache:     make(map[string]divisorCacheEntry),
 		pollTimeCacheTTL: time.Second,
 	}
-	p.sources[""] = &sourceRuntime{
+	// The plugin's source: hwinfo has one bridge runtime, lhm a runtime per
+	// source profile (the source model differs until the core shares one).
+	p.backend = &bridgeBackend{
 		hw: stubHardwareService{
 			pollTime: pollTime,
 			readingsBySensor: map[string][]hwsensorsservice.Reading{

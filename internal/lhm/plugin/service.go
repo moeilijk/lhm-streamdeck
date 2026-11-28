@@ -65,6 +65,10 @@ type sensor struct {
 func (s *sensor) ID() string   { return s.id }
 func (s *sensor) Name() string { return s.name }
 
+// SourceID is always the primary source: one bridge serves one endpoint, and
+// the plugin qualifies the UIDs with the source profile.
+func (s *sensor) SourceID() string { return hwsensorsservice.LocalSourceID }
+
 // Service polls Libre Hardware Monitor and provides cached sensor data.
 type Service struct {
 	url    string

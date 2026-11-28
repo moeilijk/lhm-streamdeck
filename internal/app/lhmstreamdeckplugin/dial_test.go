@@ -901,7 +901,7 @@ func TestUpdateDialPageDrawsFullscreenIndicatorOnlyWhenEnabled(t *testing.T) {
 
 	render := func(fullscreenIndicator bool) image.Image {
 		p := &Plugin{
-			sources:          make(map[string]*sourceRuntime),
+
 			thresholdStates:  make(map[string]map[string]*thresholdRuntimeState),
 			thresholdSnoozes: make(map[string]*thresholdSnoozeState),
 			thresholdDirty:   make(map[string]bool),
@@ -911,7 +911,7 @@ func TestUpdateDialPageDrawsFullscreenIndicatorOnlyWhenEnabled(t *testing.T) {
 			divisorCache:     make(map[string]divisorCacheEntry),
 			pollTimeCacheTTL: time.Second,
 		}
-		p.sources[""] = &sourceRuntime{
+		p.backend = &bridgeBackend{
 			hw: stubHardwareService{
 				pollTime: uint64(time.Now().UnixNano()),
 				readingsBySensor: map[string][]hwsensorsservice.Reading{
@@ -1051,7 +1051,7 @@ func TestUpdateDialPageKeepsSnoozeWhenThresholdDrops(t *testing.T) {
 	)
 
 	p := &Plugin{
-		sources:          make(map[string]*sourceRuntime),
+
 		thresholdStates:  make(map[string]map[string]*thresholdRuntimeState),
 		thresholdSnoozes: make(map[string]*thresholdSnoozeState),
 		thresholdDirty:   make(map[string]bool),
@@ -1061,7 +1061,7 @@ func TestUpdateDialPageKeepsSnoozeWhenThresholdDrops(t *testing.T) {
 		divisorCache:     make(map[string]divisorCacheEntry),
 		pollTimeCacheTTL: time.Second,
 	}
-	p.sources[""] = &sourceRuntime{
+	p.backend = &bridgeBackend{
 		hw: stubHardwareService{
 			pollTime: uint64(time.Now().UnixNano()),
 			readingsBySensor: map[string][]hwsensorsservice.Reading{
@@ -1112,7 +1112,7 @@ func newBringToFrontPlugin(bringToFront bool) (*Plugin, *dialActionSettings, *di
 		readingID = int32(42)
 	)
 	p := &Plugin{
-		sources:          make(map[string]*sourceRuntime),
+
 		thresholdStates:  make(map[string]map[string]*thresholdRuntimeState),
 		thresholdSnoozes: make(map[string]*thresholdSnoozeState),
 		thresholdDirty:   make(map[string]bool),
@@ -1122,7 +1122,7 @@ func newBringToFrontPlugin(bringToFront bool) (*Plugin, *dialActionSettings, *di
 		divisorCache:     make(map[string]divisorCacheEntry),
 		pollTimeCacheTTL: time.Second,
 	}
-	p.sources[""] = &sourceRuntime{
+	p.backend = &bridgeBackend{
 		hw: stubHardwareService{
 			pollTime: uint64(time.Now().UnixNano()),
 			readingsBySensor: map[string][]hwsensorsservice.Reading{

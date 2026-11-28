@@ -105,46 +105,49 @@ func (rec *sdRecorder) take() []sdEvent {
 	}
 }
 
-// tileHW is a source whose poll time a test can move. It has one reading on
-// every sensor except "/missing".
+// tileHW is a bridge whose local and remote poll times a test can move.
 type tileHW struct {
-	mu       sync.Mutex
-	pollTime uint64
+	mu            sync.Mutex
+	local, remote uint64
 }
 
-func (h *tileHW) set(pollTime uint64) {
+func (h *tileHW) set(local, remote uint64) {
 	h.mu.Lock()
-	h.pollTime = pollTime
+	h.local, h.remote = local, remote
 	h.mu.Unlock()
 }
 
 func (h *tileHW) PollTime() (uint64, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.pollTime, nil
+	return h.local, nil
 }
 
 func (h *tileHW) Sensors() ([]hwsensorsservice.Sensor, error) { return nil, nil }
 
-func (h *tileHW) ReadingsForSensorID(id string) ([]hwsensorsservice.Reading, error) {
-	if id == missingUID {
-		return nil, nil
-	}
+func (h *tileHW) ReadingsForSensorID(string) ([]hwsensorsservice.Reading, error) {
 	return []hwsensorsservice.Reading{stubReading{id: 1, typ: "Load", label: "CPU", unit: "%"}}, nil
 }
 
+func (h *tileHW) Sources() ([]hwsensorsservice.Source, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return []hwsensorsservice.Source{
+		stubSource{id: hwsensorsservice.LocalSourceID, pollTime: h.local, available: true},
+		stubSource{id: "remote0", pollTime: h.remote, available: true},
+	}, nil
+}
+
 const (
-	mainSource      = "main"  // source profile most tiles in these tests read
-	otherSource     = "other" // a second source profile
-	cpuUID          = "/cpu"
-	missingUID      = "/missing"
+	localUID        = "/cpu"
+	remoteUID       = "remote0::/cpu"
 	placeholderData = "data:image/png;base64,cG5n" // base64 of "png"
 )
 
 type tileFixture struct {
 	t    *testing.T
 	p    *Plugin
-	hw   map[string]*tileHW
+	hw   *tileHW
 	rec  *sdRecorder
 	tick time.Time
 }
@@ -152,12 +155,9 @@ type tileFixture struct {
 func newTileFixture(t *testing.T) *tileFixture {
 	t.Helper()
 	rec := newSDRecorder(t)
-	hw := map[string]*tileHW{mainSource: {}, otherSource: {}}
+	hw := &tileHW{}
 	p := &Plugin{
-		sources: map[string]*sourceRuntime{
-			mainSource:  {hw: hw[mainSource]},
-			otherSource: {hw: hw[otherSource]},
-		},
+		backend:           &bridgeBackend{hw: hw},
 		sd:                rec.sd,
 		lastPollTime:      map[string]uint64{},
 		lastRenderTime:    map[string]time.Time{},
@@ -179,23 +179,22 @@ func newTileFixture(t *testing.T) *tileFixture {
 
 // poll moves the sources one poll forward (or leaves one stale) and drops
 // the plugin's poll time cache, as a new ticker cycle would find it.
-func (f *tileFixture) poll(mainLive, otherLive bool) {
+func (f *tileFixture) poll(localLive, remoteLive bool) {
 	f.tick = f.tick.Add(time.Millisecond)
 	stale := uint64(time.Now().Add(-time.Minute).UnixNano())
-	for id, live := range map[string]bool{mainSource: mainLive, otherSource: otherLive} {
-		pollTime := stale
-		if live {
-			pollTime = uint64(f.tick.UnixNano())
-		}
-		f.hw[id].set(pollTime)
-		f.p.mu.Lock()
-		invalidatePollCacheForRuntime(f.p.sources[id])
-		f.p.mu.Unlock()
+	local, remote := stale, stale
+	if localLive {
+		local = uint64(f.tick.UnixNano())
 	}
+	if remoteLive {
+		remote = uint64(f.tick.UnixNano())
+	}
+	f.hw.set(local, remote)
+	f.p.invalidateSourceCache()
 }
 
-func (f *tileFixture) composite(ctx, source string, uids ...string) {
-	cs := &compositeActionSettings{SourceProfileID: source, SlotCount: len(uids), Mode: "graph"}
+func (f *tileFixture) composite(ctx string, uids ...string) {
+	cs := &compositeActionSettings{SlotCount: len(uids), Mode: "graph"}
 	for i, uid := range uids {
 		cs.Slots[i] = compositeSlotSettings{SensorUID: uid, ReadingID: 1, IsValid: true}
 	}
@@ -203,8 +202,8 @@ func (f *tileFixture) composite(ctx, source string, uids ...string) {
 	f.p.compositeStates[ctx] = &compositeState{graphs: initCompositeGraphs(cs)}
 }
 
-func (f *tileFixture) derived(ctx, source string, uids ...string) {
-	ds := &derivedActionSettings{SourceProfileID: source, SlotCount: len(uids), Formula: "sum", Min: 0, Max: 100}
+func (f *tileFixture) derived(ctx string, uids ...string) {
+	ds := &derivedActionSettings{SlotCount: len(uids), Formula: "sum", Min: 0, Max: 100}
 	for i, uid := range uids {
 		ds.Slots[i] = derivedSlotSettings{SensorUID: uid, ReadingID: 1, IsValid: true}
 	}
@@ -236,9 +235,9 @@ func (f *tileFixture) expect(step string, want ...string) {
 	}
 }
 
-func TestCompositeFollowsItsSource(t *testing.T) {
+func TestCompositeFollowsLocalSource(t *testing.T) {
 	f := newTileFixture(t)
-	f.composite("c", mainSource, cpuUID)
+	f.composite("c", localUID)
 
 	f.poll(true, true)
 	f.p.updateCompositeTile("c")
@@ -260,37 +259,45 @@ func TestCompositeFollowsItsSource(t *testing.T) {
 	f.expect("second outage", "pi-error", "placeholder")
 }
 
-// A tile is judged on its own source profile, not on another one.
-func TestCompositeIgnoresOtherSources(t *testing.T) {
+func TestCompositeKeepsRenderingWhileOneSlotIsLive(t *testing.T) {
 	f := newTileFixture(t)
-	f.composite("c", otherSource, cpuUID)
+	f.composite("c", localUID, remoteUID)
 
-	f.poll(false, true)
+	f.poll(true, true)
 	f.p.updateCompositeTile("c")
-	f.expect("own source polling, main not", "image")
+	f.expect("both polling", "image")
 
 	f.poll(true, false)
 	f.p.updateCompositeTile("c")
-	f.expect("own source gone, main polling", "pi-error", "placeholder")
+	f.expect("remote gone", "image")
+
+	f.poll(false, false)
+	f.p.updateCompositeTile("c")
+	f.expect("both gone", "pi-error", "placeholder")
+}
+
+func TestCompositeOnRemoteSourceIgnoresLocalSource(t *testing.T) {
+	f := newTileFixture(t)
+	f.composite("c", remoteUID)
+
+	f.poll(false, true)
+	f.p.updateCompositeTile("c")
+	f.expect("remote polling, local not", "image")
+
+	// The remote machine is gone while Libre Hardware Monitor itself runs: placeholder on
+	// the key, but the inspector stays usable to pick another source.
+	f.poll(true, false)
+	f.p.updateCompositeTile("c")
+	f.expect("remote gone, local polling", "placeholder")
 
 	f.poll(true, true)
 	f.p.updateCompositeTile("c")
-	f.expect("own source back", "pi-show-ui", "image")
+	f.expect("remote back", "image")
 }
 
-// A slot whose reading is gone shows a dash while the tile keeps rendering.
-func TestCompositeKeepsRenderingWithAMissingReading(t *testing.T) {
+func TestDerivedFollowsLocalSource(t *testing.T) {
 	f := newTileFixture(t)
-	f.composite("c", mainSource, cpuUID, missingUID)
-
-	f.poll(true, true)
-	f.p.updateCompositeTile("c")
-	f.expect("source polling", "image")
-}
-
-func TestDerivedFollowsItsSource(t *testing.T) {
-	f := newTileFixture(t)
-	f.derived("d", mainSource, cpuUID, cpuUID)
+	f.derived("d", localUID, localUID)
 
 	f.poll(true, true)
 	f.p.updateDerivedTile("d")
@@ -308,33 +315,41 @@ func TestDerivedFollowsItsSource(t *testing.T) {
 	f.expect("source back", "pi-show-ui", "image")
 }
 
-func TestDerivedIgnoresOtherSources(t *testing.T) {
+func TestDerivedShowsPlaceholderWithTooFewLiveSlots(t *testing.T) {
 	f := newTileFixture(t)
-	f.derived("d", otherSource, cpuUID, cpuUID)
+	f.derived("d", localUID, remoteUID)
+
+	f.poll(true, true)
+	f.p.updateDerivedTile("d")
+	f.expect("both polling", "image")
+
+	// One live value is not enough for the formula. Libre Hardware Monitor itself still
+	// runs, so the inspector is not put in its error state.
+	f.poll(true, false)
+	f.p.updateDerivedTile("d")
+	f.expect("remote gone", "placeholder")
+
+	f.poll(true, false)
+	f.p.updateDerivedTile("d")
+	f.expect("remote still gone")
+
+	f.poll(true, true)
+	f.p.updateDerivedTile("d")
+	f.expect("remote back", "image")
+}
+
+func TestDerivedOnRemoteSourceIgnoresLocalSource(t *testing.T) {
+	f := newTileFixture(t)
+	f.derived("d", remoteUID, remoteUID)
 
 	f.poll(false, true)
 	f.p.updateDerivedTile("d")
-	f.expect("own source polling, main not", "image")
-}
-
-// One live value is not enough for the formula. The source itself still
-// polls, so the inspector is not put in its error state.
-func TestDerivedShowsPlaceholderWithTooFewLiveValues(t *testing.T) {
-	f := newTileFixture(t)
-	f.derived("d", mainSource, cpuUID, missingUID)
-
-	f.poll(true, true)
-	f.p.updateDerivedTile("d")
-	f.expect("one reading missing", "placeholder")
-
-	f.poll(true, true)
-	f.p.updateDerivedTile("d")
-	f.expect("reading still missing")
+	f.expect("remote polling, local not", "image")
 }
 
 func TestDerivedWithOneSlotConfigured(t *testing.T) {
 	f := newTileFixture(t)
-	f.derived("d", mainSource, cpuUID)
+	f.derived("d", localUID)
 
 	// Nothing to compute yet and nothing went away: the key is left alone.
 	f.poll(true, true)
@@ -352,21 +367,21 @@ func TestDerivedWithOneSlotConfigured(t *testing.T) {
 
 func TestDialPageUnavailableWhenPollTimeStopsAdvancing(t *testing.T) {
 	for _, tc := range []struct {
-		name                string
-		source              string
-		mainLive, otherLive bool
-		wantMessage         string
+		name                  string
+		uid                   string
+		localLive, remoteLive bool
+		wantMessage           string
 	}{
-		{"source polling", mainSource, true, true, ""},
-		{"source stopped polling", mainSource, false, true, "LHM unavailable"},
-		{"other source polling", otherSource, false, true, ""},
-		{"other source stopped polling", otherSource, true, false, "LHM unavailable"},
+		{"local polling", localUID, true, true, ""},
+		{"local stopped polling", localUID, false, true, "LHM unavailable"},
+		{"remote polling", remoteUID, true, true, ""},
+		{"remote stopped polling", remoteUID, true, false, "Source unavailable"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newTileFixture(t)
-			settings := &dialActionSettings{Pages: []actionSettings{{SourceProfileID: tc.source, SensorUID: cpuUID, ReadingID: 1, IsValid: true, Min: 0, Max: 100}}}
+			settings := &dialActionSettings{Pages: []actionSettings{{SensorUID: tc.uid, ReadingID: 1, IsValid: true, Min: 0, Max: 100}}}
 			state := &dialState{graphs: []*graph.Graph{newDialGraph(&settings.Pages[0])}}
-			f.poll(tc.mainLive, tc.otherLive)
+			f.poll(tc.localLive, tc.remoteLive)
 
 			render, _ := f.p.updateDialPage("dl", settings, state, 0, true, time.Now())
 
@@ -377,23 +392,5 @@ func TestDialPageUnavailableWhenPollTimeStopsAdvancing(t *testing.T) {
 				t.Fatalf("image bytes = %d with message %q", len(render.image), render.messageValue)
 			}
 		})
-	}
-}
-
-func TestPollTimeFresh(t *testing.T) {
-	now := time.Now()
-	for _, tc := range []struct {
-		name     string
-		pollTime uint64
-		want     bool
-	}{
-		{"never polled", 0, false},
-		{"just polled", uint64(now.UnixNano()), true},
-		{"four seconds ago", uint64(now.Add(-4 * time.Second).UnixNano()), true},
-		{"six seconds ago", uint64(now.Add(-6 * time.Second).UnixNano()), false},
-	} {
-		if got := pollTimeFresh(tc.pollTime); got != tc.want {
-			t.Errorf("%s: pollTimeFresh = %v, want %v", tc.name, got, tc.want)
-		}
 	}
 }

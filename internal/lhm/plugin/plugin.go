@@ -1,6 +1,8 @@
 package plugin
 
 import (
+	"time"
+
 	hwsensorsservice "github.com/moeilijk/lhm-streamdeck/pkg/service"
 )
 
@@ -13,6 +15,24 @@ type Plugin struct {
 func (p *Plugin) PollTime() (uint64, error) {
 	return p.Service.PollTime()
 }
+
+// Sources lists the one source this bridge serves: its LHM endpoint, as the
+// primary source. The plugin builds the list of all source profiles itself.
+func (p *Plugin) Sources() ([]hwsensorsservice.Source, error) {
+	pollTime, err := p.Service.PollTime()
+	return []hwsensorsservice.Source{bridgeSource{pollTime: pollTime, available: err == nil}}, nil
+}
+
+type bridgeSource struct {
+	pollTime  uint64
+	available bool
+}
+
+func (s bridgeSource) ID() string                { return hwsensorsservice.LocalSourceID }
+func (s bridgeSource) Name() string              { return "Libre Hardware Monitor" }
+func (s bridgeSource) PollTime() uint64          { return s.pollTime }
+func (s bridgeSource) Available() bool           { return s.available }
+func (s bridgeSource) PollPeriod() time.Duration { return 0 }
 
 // Sensors returns the list of sensors known to LHM.
 func (p *Plugin) Sensors() ([]hwsensorsservice.Sensor, error) {

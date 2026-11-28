@@ -2,7 +2,7 @@ var websocket = null,
   uuid = null,
   actionInfo = {},
   currentSettings = { activeIndex: 0, pages: [] },
-  currentCatalog = { sensors: [], readings: [], sourceProfiles: [] },
+  currentCatalog = { sensors: [], readings: [] },
   pageSelectionDraft = { sensorUid: "", readingId: "" },
   thresholdAdvancedOpen = Object.create(null);
 
@@ -66,7 +66,7 @@ function connectElgatoStreamDeckSocket(inPort, inUUID, inRegisterEvent, inInfo, 
 
     if (payload.catalog) {
       currentCatalog = payload.catalog;
-      populateProfiles();
+      renderSourceFilter();
       renderSelectedPageSelection();
       renderActiveGlobals();
     }
@@ -76,7 +76,6 @@ function connectElgatoStreamDeckSocket(inPort, inUUID, inRegisterEvent, inInfo, 
     }
     if (payload.dialSettings) {
       currentSettings = normalizeSettings(payload.dialSettings);
-      populateProfiles();
       renderPages();
     }
   };
@@ -136,36 +135,6 @@ function saveSettings() {
   currentSettings = normalizeSettings(currentSettings);
   sendValueToPlugin(currentSettings, "dialSetSettings");
   renderPages();
-}
-
-function populateProfiles() {
-  var sel = document.getElementById("sourceProfileSelect");
-  if (!sel) return;
-  var selected = currentSettings.sourceProfileId || "";
-  sel.innerHTML = "";
-  var defaultOpt = document.createElement("option");
-  defaultOpt.value = "";
-  defaultOpt.textContent = "Default";
-  if (!selected) defaultOpt.selected = true;
-  sel.appendChild(defaultOpt);
-  (currentCatalog.sourceProfiles || []).forEach(function (profile) {
-    var opt = document.createElement("option");
-    opt.value = profile.id;
-    opt.textContent = profile.name || profile.id;
-    if (profile.id === selected) opt.selected = true;
-    sel.appendChild(opt);
-  });
-  if (!sel.dataset.bound) {
-    sel.dataset.bound = "1";
-    sel.addEventListener("change", function (e) {
-      currentSettings.sourceProfileId = e.target.value;
-      currentSettings.pages.forEach(function (page) {
-        page.sourceProfileId = e.target.value;
-      });
-      saveSettings();
-      sendValueToPlugin(true, "requestDialCatalog");
-    });
-  }
 }
 
 function pageTitle(page) {
@@ -244,11 +213,80 @@ function resetPageSelectionDraft(page) {
   };
 }
 
-function sensorMatchesFilter(sensor, term, category) {
+function sensorMatchesFilter(sensor, term, category, source) {
   var searchText = (sensor.searchText || [sensor.name, sensor.category, sensor.uid].join(" ")).toLowerCase();
   var sensorCategory = (sensor.category || "other").toLowerCase();
+  if (source !== null && source !== undefined && (sensor.source || "") !== source) return false;
   if (category && sensorCategory !== category) return false;
   return !term || searchText.indexOf(term) !== -1;
+}
+
+function sourceOfUid(uid) {
+  var i = (uid || "").indexOf("::");
+  return i >= 0 ? uid.slice(0, i) : "";
+}
+
+// The Source filter only appears when the bridge reports more than one
+// source.
+function selectedSourceFilter() {
+  var sources = currentCatalog.sources || [];
+  if (sources.length <= 1) return null;
+  var el = document.getElementById("pageSourceFilter");
+  return el ? el.value : null;
+}
+
+// "Tile source" on a dial moves the sensor of every page; the inspector
+// stores the pages itself.
+function dialPageUids() {
+  return (currentSettings.pages || []).map(function (page) { return page.sensorUid; });
+}
+
+function chooseTileSource(sourceID) {
+  currentSettings.pages.forEach(function (page) {
+    if (!page.sensorUid) return;
+    var i = page.sensorUid.indexOf("::");
+    var sensorID = i >= 0 ? page.sensorUid.slice(i + 2) : page.sensorUid;
+    page.sensorUid = sourceID ? sourceID + "::" + sensorID : sensorID;
+  });
+  saveSettings();
+  renderSourceFilter();
+}
+
+function renderSourceFilter() {
+  renderTileSourceSelect(currentCatalog.sources || [], dialPageUids(), chooseTileSource);
+  var row = document.getElementById("sourceFilterRow");
+  var heading = document.getElementById("sourceHeading");
+  var el = document.getElementById("pageSourceFilter");
+  if (!row || !el) return;
+
+  var sources = currentCatalog.sources || [];
+  var multi = sources.length > 1;
+  row.style.display = multi ? "" : "none";
+  if (heading) heading.style.display = multi ? "" : "none";
+  if (!multi) return;
+
+  var selected = el.dataset.userChoice !== undefined ? el.value : sourceOfUid(pageSelectionDraft.sensorUid);
+
+  el.innerHTML = "";
+  sources.forEach(function (src) {
+    var opt = document.createElement("option");
+    opt.value = src.id;
+    opt.textContent = src.name;
+    if (src.id === selected) opt.selected = true;
+    el.add(opt);
+  });
+
+  if (!el.dataset.bound) {
+    el.dataset.bound = "1";
+    el.addEventListener("change", function () {
+      el.dataset.userChoice = "1";
+      // The catalog carries the readings of one source; ask for this one's.
+      if (currentCatalog.source !== undefined && currentCatalog.source !== el.value) {
+        sendValueToPlugin(el.value, "requestCatalogSource");
+      }
+      populateSelectedPageSensors();
+    });
+  }
 }
 
 function readingsForSensor(sensorUid) {
@@ -263,11 +301,12 @@ function populateSelectedPageSensors() {
   var selectedSensorUid = pageSelectionDraft.sensorUid || sel.value;
   var search = (document.getElementById("pageSensorSearch").value || "").trim().toLowerCase();
   var category = (document.getElementById("pageSensorCategoryFilter").value || "").trim().toLowerCase();
+  var source = selectedSourceFilter();
   var sensors = (currentCatalog.sensors || []).slice().sort(function (a, b) {
     return (a.name || "") > (b.name || "") ? 1 : (a.name || "") < (b.name || "") ? -1 : 0;
   });
   var filtered = sensors.filter(function (sensor) {
-    return sensorMatchesFilter(sensor, search, category);
+    return sensorMatchesFilter(sensor, search, category, source);
   });
   if (selectedSensorUid && !filtered.some(function (sensor) { return sensor.uid === selectedSensorUid; })) {
     sensors.forEach(function (sensor) {
@@ -887,7 +926,6 @@ function bindSelectedPageSelection() {
 function pageFromReading(sensorUid, reading, index, title) {
   var pageColors = dialDefaultPageColors(index);
   return normalizePage({
-    sourceProfileId: currentSettings.sourceProfileId || "",
     sensorUid: sensorUid,
     readingId: String(reading.id),
     readingLabel: reading.label,
@@ -973,15 +1011,15 @@ function readingCategory(reading, sensorUid) {
   return bulkMatchText((sensor && sensor.category) || "other");
 }
 
-function bulkCandidateKey(sensorUid, readingId, sourceProfileId) {
-  return (sourceProfileId || currentSettings.sourceProfileId || "") + ":" + sensorUid + ":" + String(readingId);
+function bulkCandidateKey(sensorUid, readingId) {
+  return sensorUid + ":" + String(readingId);
 }
 
 function existingBulkPageKeys() {
   var seen = Object.create(null);
   (currentSettings.pages || []).forEach(function (page) {
     if (!page || !page.sensorUid || page.readingId == null) return;
-    seen[bulkCandidateKey(page.sensorUid, page.readingId, page.sourceProfileId)] = true;
+    seen[bulkCandidateKey(page.sensorUid, page.readingId)] = true;
   });
   return seen;
 }
@@ -1001,7 +1039,7 @@ function buildBulkCandidates(rule) {
   var batchSeen = Object.create(null);
   var candidates = [];
   function addCandidate(sensorUid, reading) {
-    var key = bulkCandidateKey(sensorUid, reading.id, currentSettings.sourceProfileId);
+    var key = bulkCandidateKey(sensorUid, reading.id);
     if (batchSeen[key]) return; // never list the same reading twice within one rule
     batchSeen[key] = true;
     var sensor = sensorByUid(sensorUid) || {};
@@ -1028,8 +1066,10 @@ function buildBulkCandidates(rule) {
   }
 
   if (rule === "matching-category") {
+    var seedSource = sourceOfUid(seedSensor);
     var matched = readings.filter(function (r) {
-      return readingCategory(r, r.sensorUid) === seedCat && // same KIND of sensor
+      return sourceOfUid(r.sensorUid) === seedSource && // the seed's machine only
+        readingCategory(r, r.sensorUid) === seedCat && // same KIND of sensor
         bulkMatchText(r.label) === bulkMatchText(seed.label) &&
         sameBulkField(seed.type, r.type) && sameBulkField(seed.unit, r.unit);
     });
@@ -1181,7 +1221,7 @@ function addBulkSelectedPages() {
   selected.forEach(function (opt) {
     var candidate = bulkPreviewCandidates[parseInt(opt.value, 10)];
     if (!candidate) return;
-    var key = bulkCandidateKey(candidate.sensorUid, candidate.reading.id, currentSettings.sourceProfileId);
+    var key = bulkCandidateKey(candidate.sensorUid, candidate.reading.id);
     if (seen[key]) return;
     seen[key] = true;
     var title = bulkPageTitle(candidate, seedSensorUid, qualifyAll);

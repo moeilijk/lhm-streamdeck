@@ -2,8 +2,8 @@ var websocket = null,
   uuid = null,
   actionInfo = {},
   allSensors = [],
+  allSources = [],
   currentSettings = {},
-  sourceProfiles = [],
   slotThresholdAdvancedOpen = Object.create(null),
   globalThresholds = [],
   slotReadingTypes = [];
@@ -46,10 +46,12 @@ function connectElgatoStreamDeckSocket(inPort, inUUID, inRegisterEvent, inInfo, 
       return;
     }
 
-    // Source profiles
-    if (Array.isArray(payload.sourceProfiles)) {
-      sourceProfiles = payload.sourceProfiles;
-      rebuildSourceProfileDropdown(currentSettings.sourceProfileId || "");
+
+    // Sensor sources (local + remote machines); must land before the
+    // sensor list so the Source filter applies to this payload's sensors.
+    if (Array.isArray(payload.sources)) {
+      allSources = payload.sources;
+      renderSourceFilter();
     }
 
     // Sensor list
@@ -88,7 +90,6 @@ function connectElgatoStreamDeckSocket(inPort, inUUID, inRegisterEvent, inInfo, 
     if (payload.compositeSettings) {
       currentSettings = payload.compositeSettings;
       applySettingsToUI(currentSettings);
-      rebuildSourceProfileDropdown(currentSettings.sourceProfileId || "");
     }
 
   };
@@ -112,36 +113,95 @@ function sendSdpiChecked(key, checked) {
   sendValueToPlugin({ key: key, value: "", checked: checked }, "sdpi_collection");
 }
 
-function rebuildSourceProfileDropdown(selectedId) {
-  var sel = byId("sourceProfileSelect");
-  if (!sel) return;
-  sel.innerHTML = "";
-  for (var i = 0; i < sourceProfiles.length; i++) {
-    var opt = document.createElement("option");
-    opt.value = sourceProfiles[i].id;
-    opt.textContent = sourceProfiles[i].name || sourceProfiles[i].id;
-    if (sourceProfiles[i].id === selectedId) opt.selected = true;
-    sel.appendChild(opt);
+// --- sensor / reading dropdowns ---
+
+function sourceOfUid(uid) {
+  var i = (uid || "").indexOf("::");
+  return i >= 0 ? uid.slice(0, i) : "";
+}
+
+// The Source filter only appears when the bridge reports more than one
+// source. It filters the sensor
+// dropdowns of all slots; the stored uids carry the source themselves.
+function selectedSourceFilter() {
+  if (!allSources || allSources.length <= 1) return null;
+  var el = byId("sourceFilter");
+  return el ? el.value : null;
+}
+
+function firstConfiguredSource() {
+  var slots = currentSettings.slots || [];
+  for (var i = 0; i < slots.length; i++) {
+    if (slots[i] && slots[i].sensorUid) return sourceOfUid(slots[i].sensorUid);
   }
-  if (!sel.dataset.bound) {
-    sel.dataset.bound = "1";
-    sel.addEventListener("change", function(e) {
-      sendValueToPlugin(e.target.value, "sourceProfileId");
-      sendValueToPlugin("propertyInspectorConnected", "property_inspector");
+  return "";
+}
+
+// The sensor UIDs of the configured slots, for the "Tile source" choice.
+function tileUids() {
+  var n = currentSettings.slotCount || 0;
+  var slots = currentSettings.slots || [];
+  var out = [];
+  for (var i = 0; i < n && i < slots.length; i++) {
+    if (slots[i] && slots[i].sensorUid) out.push(slots[i].sensorUid);
+  }
+  return out;
+}
+
+function chooseTileSource(sourceID) {
+  sendValueToPlugin(sourceID, "setTileSource");
+  sendValueToPlugin("propertyInspectorConnected", "property_inspector");
+}
+
+function renderSourceFilter() {
+  renderTileSourceSelect(allSources, tileUids(), chooseTileSource);
+  var row = byId("sourceFilterRow");
+  var heading = byId("sourceHeading");
+  var el = byId("sourceFilter");
+  if (!row || !el) return;
+
+  var multi = allSources && allSources.length > 1;
+  row.style.display = multi ? "" : "none";
+  if (heading) heading.style.display = multi ? "" : "none";
+  if (!multi) return;
+
+  var selected = el.dataset.userChoice !== undefined ? el.value : firstConfiguredSource();
+
+  while (el.options.length) el.remove(0);
+  allSources.forEach(function (src) {
+    var opt = document.createElement("option");
+    opt.value = src.id;
+    opt.text = src.name;
+    if (src.id === selected) opt.selected = true;
+    el.add(opt);
+  });
+
+  if (!el.dataset.bound) {
+    el.dataset.bound = "1";
+    el.addEventListener("change", function () {
+      el.dataset.userChoice = "1";
+      for (var i = 0; i < 4; i++) {
+        populateSensorSelect(i, allSensors);
+      }
     });
   }
 }
-
-// --- sensor / reading dropdowns ---
 
 function populateSensorSelect(slotIdx, sensors) {
   var el = byId("slot" + slotIdx + "_sensorSelect");
   if (!el) return;
   var currentUid = (currentSettings.slots && currentSettings.slots[slotIdx])
     ? currentSettings.slots[slotIdx].sensorUid : "";
+  var source = selectedSourceFilter();
   var sorted = sensors.slice().sort(function (a, b) {
     return a.name > b.name ? 1 : a.name < b.name ? -1 : 0;
   });
+  if (source !== null) {
+    var filtered = sorted.filter(function (sensor) {
+      return (sensor.source || "") === source || sensor.uid === currentUid;
+    });
+    sorted = filtered;
+  }
 
   while (el.options.length) el.remove(0);
   var ph = document.createElement("option");

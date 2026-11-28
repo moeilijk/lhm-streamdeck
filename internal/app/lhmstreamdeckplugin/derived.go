@@ -18,7 +18,7 @@ type derivedState struct {
 	graph            *graph.Graph
 	lastPollTime     uint64
 	unavailable      bool // placeholder is on the key because there is no live value to show
-	piError          bool // the Property Inspector was told the source is unavailable
+	piError          bool // the Property Inspector was told Libre Hardware Monitor is unavailable
 	divisorCache     [8]divisorCacheEntry
 	tileDivisorCache divisorCacheEntry
 	smoothedValue    float64
@@ -28,6 +28,7 @@ type derivedState struct {
 // decodeDerivedSettings decodes raw JSON and fills in defaults for missing fields.
 func decodeDerivedSettings(raw *json.RawMessage) (derivedActionSettings, error) {
 	var s derivedActionSettings
+	raw, _ = convertStoredSources(raw)
 	if raw != nil {
 		if err := json.Unmarshal(*raw, &s); err != nil {
 			return s, err
@@ -180,11 +181,10 @@ func (p *Plugin) updateDerivedTile(ctx string) {
 		return
 	}
 
-	profileID := p.resolvedSourceProfileID(settings.SourceProfileID)
-	configured := 0
+	uids := make([]string, 0, settings.SlotCount)
 	for i := 0; i < settings.SlotCount; i++ {
 		if slot := &settings.Slots[i]; slot.IsValid && slot.SensorUID != "" {
-			configured++
+			uids = append(uids, slot.SensorUID)
 		}
 	}
 	// unavailable drops the smoothing history with the stale value and puts
@@ -195,13 +195,13 @@ func (p *Plugin) updateDerivedTile(ctx string) {
 		p.mu.Unlock()
 		p.showTileUnavailable(ctx, &state.unavailable, &state.lastPollTime)
 	}
-	sources := p.tileSourcesForProfile(profileID)
-	p.syncTilePIError(derivedAction, ctx, &state.piError, !sources.available)
+	sources := p.tileSourcesForUIDs(uids)
+	p.syncTilePIError(derivedAction, ctx, &state.piError, !sources.available && !sources.localFresh)
 	if !sources.available {
 		unavailable()
 		return
 	}
-	if configured < 2 {
+	if len(uids) < 2 {
 		// Not configured far enough to compute anything; nothing went away.
 		return
 	}
@@ -228,7 +228,12 @@ func (p *Plugin) updateDerivedTile(ctx string) {
 		if !slot.IsValid || slot.SensorUID == "" {
 			continue
 		}
-		r, _, err := p.getReadingForSource(profileID, slot.SensorUID, slot.ReadingID)
+		// A source that vanished or stopped polling must not feed the
+		// formula its last frozen value.
+		if _, fresh := p.freshPollTimeForUID(slot.SensorUID); !fresh {
+			continue
+		}
+		r, _, err := p.getReading(slot.SensorUID, slot.ReadingID)
 		if err != nil {
 			continue
 		}
@@ -486,15 +491,16 @@ func (p *Plugin) handleDerivedPropertyInspectorConnected(event *streamdeck.EvSen
 	settings, ok := p.derivedSettings[event.Context]
 	p.mu.RUnlock()
 
-	var derivedProfileID string
-	if ok {
-		derivedProfileID = settings.SourceProfileID
-	}
-	profileID := p.resolvedSourceProfileID(derivedProfileID)
-	sensors, err := p.sensorsWithTimeoutForSource(profileID, 2*time.Second)
+	sensors, err := p.sensors()
 	if err != nil {
 		log.Printf("derived PI connected sensors: %v", err)
-		go p.restartSource(p.runtimeForSource(profileID))
+		var uids []string
+		if ok {
+			for i := 0; i < settings.SlotCount && i < len(settings.Slots); i++ {
+				uids = append(uids, settings.Slots[i].SensorUID)
+			}
+		}
+		go p.restartSourcesOf(uids...)
 		_ = p.sd.SendToPropertyInspector(event.Action, event.Context, evStatus{Error: true, Message: "Libre Hardware Monitor Unavailable"})
 		return
 	}
@@ -512,17 +518,15 @@ func (p *Plugin) handleDerivedPropertyInspectorConnected(event *streamdeck.EvSen
 	}
 
 	p.mu.RLock()
-	profiles := make([]lhmSourceProfile, len(p.globalSettings.SourceProfiles))
-	copy(profiles, p.globalSettings.SourceProfiles)
 	globals := make([]Threshold, len(p.globalSettings.GlobalThresholds))
 	copy(globals, p.globalSettings.GlobalThresholds)
 	p.mu.RUnlock()
 
 	payload := map[string]interface{}{
 		"sensors":          evsensors,
+		"sources":          p.sourcesPayload(),
 		"derivedSettings":  settingsCopy,
-		"favorites":        p.favoriteReadingsSnapshotForSource(profileID),
-		"sourceProfiles":   profiles,
+		"favorites":        p.favoriteReadingsSnapshot(),
 		"globalThresholds": globals,
 	}
 	if err := p.sd.SendToPropertyInspector(event.Action, event.Context, payload); err != nil {
@@ -539,15 +543,7 @@ func (p *Plugin) handleDerivedPropertyInspectorConnected(event *streamdeck.EvSen
 }
 
 func (p *Plugin) sendDerivedReadings(action, ctx string, slotIdx int, sensorUID string, settings *derivedActionSettings) {
-	profileID := p.resolvedSourceProfileID(settings.SourceProfileID)
-	rt := p.runtimeForSource(profileID)
-	rt.mu.RLock()
-	hw := rt.hw
-	rt.mu.RUnlock()
-	if hw == nil {
-		return
-	}
-	readings, err := hw.ReadingsForSensorID(sensorUID)
+	readings, err := p.readings(sensorUID)
 	if err != nil {
 		return
 	}
@@ -608,7 +604,7 @@ func (p *Plugin) handleDerivedSlotReadingSelect(event *streamdeck.EvSendToPlugin
 	settings.Slots[slotIdx].ReadingID = rid
 	p.mu.Unlock()
 
-	r, _, err := p.getReadingForSource(p.resolvedSourceProfileID(settings.SourceProfileID), settings.Slots[slotIdx].SensorUID, rid)
+	r, _, err := p.getReading(settings.Slots[slotIdx].SensorUID, rid)
 	if err != nil {
 		log.Printf("derived readingSelect getReading: %v", err)
 		return

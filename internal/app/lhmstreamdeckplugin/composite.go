@@ -42,8 +42,8 @@ var compositeSlotDefaults = [4]compositeSlotSettings{
 type compositeState struct {
 	graphs         [4]*graph.Graph
 	lastPollTime   uint64
-	unavailable    bool // placeholder is on the key because the source has no live data
-	piError        bool // the Property Inspector was told the source is unavailable
+	unavailable    bool // placeholder is on the key because no slot has live data
+	piError        bool // the Property Inspector was told Libre Hardware Monitor is unavailable
 	divisorCache   [4]divisorCacheEntry
 	smoothedValues [4]float64
 	smoothedInit   [4]bool
@@ -105,6 +105,7 @@ func (p *Plugin) rebuildCompositeGraph(ctx string, slotIdx int) {
 // decodeCompositeSettings decodes raw JSON and fills in defaults for missing fields.
 func decodeCompositeSettings(raw *json.RawMessage) (compositeActionSettings, error) {
 	var s compositeActionSettings
+	raw, _ = convertStoredSources(raw)
 	if raw != nil {
 		if err := json.Unmarshal(*raw, &s); err != nil {
 			return s, err
@@ -390,9 +391,14 @@ func (p *Plugin) updateCompositeTile(ctx string) {
 
 	forceUpdate := p.consumeThresholdDirty(ctx)
 
-	profileID := p.resolvedSourceProfileID(settings.SourceProfileID)
-	sources := p.tileSourcesForProfile(profileID)
-	p.syncTilePIError(compositeAction, ctx, &state.piError, !sources.available)
+	uids := make([]string, 0, settings.SlotCount)
+	for i := 0; i < settings.SlotCount; i++ {
+		if slot := &settings.Slots[i]; slot.IsValid && slot.SensorUID != "" {
+			uids = append(uids, slot.SensorUID)
+		}
+	}
+	sources := p.tileSourcesForUIDs(uids)
+	p.syncTilePIError(compositeAction, ctx, &state.piError, !sources.available && !sources.localFresh)
 	if !sources.available {
 		p.mu.Lock()
 		state.smoothedInit = [4]bool{}
@@ -428,7 +434,17 @@ func (p *Plugin) updateCompositeTile(ctx string) {
 			continue
 		}
 
-		r, _, err := p.getReadingForSource(profileID, slot.SensorUID, slot.ReadingID)
+		// A source that vanished or stopped polling must not freeze the
+		// slot on its last value.
+		if _, fresh := p.freshPollTimeForUID(slot.SensorUID); !fresh {
+			displayTexts[i] = "—"
+			p.mu.Lock()
+			state.smoothedInit[i] = false
+			p.mu.Unlock()
+			continue
+		}
+
+		r, _, err := p.getReading(slot.SensorUID, slot.ReadingID)
 		if err != nil {
 			displayTexts[i] = "—"
 			continue
@@ -559,15 +575,16 @@ func (p *Plugin) handleCompositePropertyInspectorConnected(event *streamdeck.EvS
 	settings, ok := p.compositeSettings[event.Context]
 	p.mu.RUnlock()
 
-	var compositeProfileID string
-	if ok {
-		compositeProfileID = settings.SourceProfileID
-	}
-	profileID := p.resolvedSourceProfileID(compositeProfileID)
-	sensors, err := p.sensorsWithTimeoutForSource(profileID, 2*time.Second)
+	sensors, err := p.sensors()
 	if err != nil {
 		log.Printf("composite PI connected sensors: %v", err)
-		go p.restartSource(p.runtimeForSource(profileID))
+		var uids []string
+		if ok {
+			for i := 0; i < settings.SlotCount && i < len(settings.Slots); i++ {
+				uids = append(uids, settings.Slots[i].SensorUID)
+			}
+		}
+		go p.restartSourcesOf(uids...)
 		_ = p.sd.SendToPropertyInspector(event.Action, event.Context, evStatus{Error: true, Message: "Libre Hardware Monitor Unavailable"})
 		return
 	}
@@ -585,19 +602,14 @@ func (p *Plugin) handleCompositePropertyInspectorConnected(event *streamdeck.EvS
 	}
 
 	p.mu.RLock()
-	profiles := make([]lhmSourceProfile, len(p.globalSettings.SourceProfiles))
-	copy(profiles, p.globalSettings.SourceProfiles)
-	p.mu.RUnlock()
-
-	p.mu.RLock()
 	globals := make([]Threshold, len(p.globalSettings.GlobalThresholds))
 	copy(globals, p.globalSettings.GlobalThresholds)
 	p.mu.RUnlock()
 
 	payload := map[string]interface{}{
 		"sensors":           evsensors,
+		"sources":           p.sourcesPayload(),
 		"compositeSettings": settingsCopy,
-		"sourceProfiles":    profiles,
 		"globalThresholds":  globals,
 	}
 	if err := p.sd.SendToPropertyInspector(event.Action, event.Context, payload); err != nil {
@@ -614,15 +626,7 @@ func (p *Plugin) handleCompositePropertyInspectorConnected(event *streamdeck.EvS
 }
 
 func (p *Plugin) sendCompositeReadings(action, ctx string, slotIdx int, sensorUID string, settings *compositeActionSettings) {
-	profileID := p.resolvedSourceProfileID(settings.SourceProfileID)
-	rt := p.runtimeForSource(profileID)
-	rt.mu.RLock()
-	hw := rt.hw
-	rt.mu.RUnlock()
-	if hw == nil {
-		return
-	}
-	readings, err := hw.ReadingsForSensorID(sensorUID)
+	readings, err := p.readings(sensorUID)
 	if err != nil {
 		return
 	}
@@ -683,7 +687,7 @@ func (p *Plugin) handleCompositeSlotReadingSelect(event *streamdeck.EvSendToPlug
 	settings.Slots[slotIdx].ReadingID = rid
 	p.mu.Unlock()
 
-	r, _, err := p.getReadingForSource(p.resolvedSourceProfileID(settings.SourceProfileID), settings.Slots[slotIdx].SensorUID, rid)
+	r, _, err := p.getReading(settings.Slots[slotIdx].SensorUID, rid)
 	if err != nil {
 		log.Printf("composite readingSelect getReading: %v", err)
 		return

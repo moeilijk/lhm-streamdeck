@@ -8,6 +8,7 @@ var websocket = null,
   currentSensors = [],
   currentSensorSettings = {},
   currentCatalog = null,
+  currentSources = [], // sensor sources (local + remote machines) for the Source filter
   currentReadings = [], // store readings to look up unit when selection changes
   thresholdAdvancedOpen = {},
   thresholdSignature = null,
@@ -16,34 +17,9 @@ var websocket = null,
   isQT = navigator.appVersion.includes("QtWebEngine"),
   onchangeevt = "onchange"; // 'oninput'; // change this, if you want interactive elements act on any change, or while they're modified
 
-var sourceProfiles = [];
 var globalThresholds = [];
 var currentSuppressedGlobalIDs = [];
 var currentReadingType = "";
-
-function rebuildSourceProfileDropdown(selectedId) {
-  var sel = document.getElementById("sourceProfileSelect");
-  if (!sel) return;
-  sel.innerHTML = "";
-  for (var i = 0; i < sourceProfiles.length; i++) {
-    var opt = document.createElement("option");
-    opt.value = sourceProfiles[i].id;
-    opt.textContent = sourceProfiles[i].name || sourceProfiles[i].id;
-    if (sourceProfiles[i].id === selectedId) opt.selected = true;
-    sel.appendChild(opt);
-  }
-}
-
-function initSourceProfileDropdown() {
-  var sel = document.getElementById("sourceProfileSelect");
-  if (!sel || sel.dataset.bound) return;
-  sel.dataset.bound = "1";
-  sel.addEventListener("change", function(e) {
-    var profileId = e.target.value;
-    sendValueToPlugin(profileId, "sourceProfileId");
-    sendValueToPlugin("propertyInspectorConnected", "property_inspector");
-  });
-}
 
 var snoozeDurationOptions = [300000, 900000, 3600000, 0];
 
@@ -106,12 +82,8 @@ function connectElgatoStreamDeckSocket(inPort, inUUID, inRegisterEvent, inInfo, 
       event === "sendToPropertyInspector"
     ) {
       currentCatalog = jsonObj.payload.catalog;
-      if (Array.isArray(currentCatalog.sourceProfiles)) {
-        sourceProfiles = currentCatalog.sourceProfiles;
-        var selId = currentSensorSettings.sourceProfileId || "";
-        rebuildSourceProfileDropdown(selId);
-        initSourceProfileDropdown();
-      }
+      currentSources = Array.isArray(jsonObj.payload.catalog.sources) ? jsonObj.payload.catalog.sources : [];
+      renderSourceFilter();
       renderFavoriteControls();
     }
     if (
@@ -224,9 +196,12 @@ function sortBy(key) {
   };
 }
 
-function sensorMatchesFilter(sensor, term, category) {
+function sensorMatchesFilter(sensor, term, category, source) {
   var searchText = (sensor.searchText || `${sensor.name || ""} ${sensor.category || ""}`).toLowerCase();
   var sensorCategory = (sensor.category || "other").toLowerCase();
+  if (source !== null && source !== undefined && (sensor.source || "") !== source) {
+    return false;
+  }
   if (category && sensorCategory !== category) {
     return false;
   }
@@ -234,6 +209,75 @@ function sensorMatchesFilter(sensor, term, category) {
     return true;
   }
   return searchText.includes(term);
+}
+
+function sourceOfUid(uid) {
+  var i = (uid || "").indexOf("::");
+  return i >= 0 ? uid.slice(0, i) : "";
+}
+
+// The Source filter only appears when the bridge reports more than one
+// source; with just the local
+// machine it stays hidden and filtering is disabled.
+function selectedSourceFilter() {
+  if (!currentSources || currentSources.length <= 1) {
+    return null;
+  }
+  var el = document.querySelector("#sourceFilter");
+  return el ? el.value : null;
+}
+
+function chooseTileSource(sourceID) {
+  sendValueToPlugin(sourceID, "setTileSource");
+  sendValueToPlugin("propertyInspectorConnected", "property_inspector");
+}
+
+function renderSourceFilter() {
+  var tileSettings = currentSensorSettings || {};
+  renderTileSourceSelect(currentSources, tileSettings.sensorUid ? [tileSettings.sensorUid] : [], chooseTileSource);
+  var row = document.querySelector("#sourceFilterRow");
+  var heading = document.querySelector("#sourceHeading");
+  var el = document.querySelector("#sourceFilter");
+  if (!row || !el) {
+    return;
+  }
+
+  var multi = currentSources && currentSources.length > 1;
+  row.style.display = multi ? "" : "none";
+  if (heading) heading.style.display = multi ? "" : "none";
+  if (!multi) {
+    return;
+  }
+
+  var settings = currentSensorSettings || {};
+  var selected = el.dataset.userChoice !== undefined ? el.value : sourceOfUid(settings.sensorUid);
+
+  var i;
+  for (i = el.options.length - 1; i >= 0; i--) {
+    el.remove(i);
+  }
+  currentSources.forEach(function (src) {
+    var option = document.createElement("option");
+    option.text = src.name;
+    option.value = src.id;
+    if (src.id === selected) {
+      option.selected = true;
+    }
+    el.add(option);
+  });
+
+  if (!el.dataset.bound) {
+    el.dataset.bound = "1";
+    el.addEventListener("change", function () {
+      el.dataset.userChoice = "1";
+      // The catalog carries the readings of one source; ask for this one's.
+      if (currentCatalog && currentCatalog.source !== el.value) {
+        sendValueToPlugin(el.value, "requestCatalogSource");
+      }
+      renderSensorOptions(false);
+    });
+  }
+  renderSensorOptions(false);
 }
 
 function renderSensorOptions(triggerSelectionChange) {
@@ -253,10 +297,11 @@ function renderSensorOptions(triggerSelectionChange) {
   var categorySelect = document.querySelector("#sensorCategoryFilter");
   var term = searchInput ? searchInput.value.trim().toLowerCase() : "";
   var category = categorySelect ? categorySelect.value.trim().toLowerCase() : "";
+  var source = selectedSourceFilter();
   var settings = currentSensorSettings || {};
   var sensors = (currentSensors || []).slice().sort(sortBy("name"));
   var filteredSensors = sensors.filter(function(sensor) {
-    return sensorMatchesFilter(sensor, term, category);
+    return sensorMatchesFilter(sensor, term, category, source);
   });
   if (settings.sensorUid && !filteredSensors.some(function(sensor) {
     return sensor.uid === settings.sensorUid;

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	hwsensorsservice "github.com/moeilijk/lhm-streamdeck/pkg/service"
 	"github.com/moeilijk/lhm-streamdeck/pkg/streamdeck"
 )
 
@@ -27,7 +28,7 @@ const fullGlobalSettings = `{
   {"id":"source_1","name":"PC 2","host":"192.168.1.20","port":8085}
  ],
  "defaultSourceProfileId": "default",
- "favoriteReadings": [{"id":"f1","sourceProfileId":"source_1","sensorUid":"/gpu-nvidia/0","sensorName":"GPU","readingId":"3","readingLabel":"GPU Core","readingUnit":"°C"}],
+ "favoriteReadings": [{"id":"f1","sensorUid":"source_1::/gpu-nvidia/0","sensorName":"GPU","readingId":"3","readingLabel":"GPU Core","readingUnit":"°C"}],
  "globalThresholds": [{"id":"g1","name":"Hot","enabled":true,"operator":">","value":80}],
  "derivedPresets": [{"name":"old","formula":"sum","slotCount":2,"slots":[]}]
 }`
@@ -124,17 +125,13 @@ func (rec *gsRecorder) take() []map[string]json.RawMessage {
 }
 
 // newGSPlugin returns a plugin that has received the complete global
-// settings once, with the writes of that first receive discarded. Its
-// sources are already running, so receiving global settings starts no bridge.
+// settings once, with the writes of that first receive discarded.
 func newGSPlugin(t *testing.T) (*Plugin, *gsRecorder) {
 	rec := newGSRecorder(t)
 	p := &Plugin{
-		sd: rec.sd,
-		am: newActionManager(2 * time.Second),
-		sources: map[string]*sourceRuntime{
-			"default":  {hw: &tileHW{}, profile: lhmSourceProfile{ID: "default", Name: "This PC", Host: "127.0.0.1", Port: 8085}},
-			"source_1": {hw: &tileHW{}, profile: lhmSourceProfile{ID: "source_1", Name: "PC 2", Host: "192.168.1.20", Port: 8085}},
-		},
+		sd:                rec.sd,
+		backend:           nopBackend{},
+		am:                newActionManager(2 * time.Second),
 		globalSettings:    globalSettings{PollInterval: 2000},
 		lastPollTime:      map[string]uint64{},
 		lastRenderTime:    map[string]time.Time{},
@@ -145,6 +142,23 @@ func newGSPlugin(t *testing.T) (*Plugin, *gsRecorder) {
 	rec.take()
 	return p, rec
 }
+
+// nopBackend is a source backend without sources, for tests that only
+// exercise the global settings.
+type nopBackend struct{}
+
+func (nopBackend) Start() error { return nil }
+func (nopBackend) Stop()        {}
+func (nopBackend) Sources(time.Duration) ([]hwsensorsservice.Source, error) {
+	return nil, fmt.Errorf("no sources")
+}
+func (nopBackend) Sensors(time.Duration) ([]hwsensorsservice.Sensor, error) {
+	return nil, fmt.Errorf("no sources")
+}
+func (nopBackend) Readings(string, time.Duration) ([]hwsensorsservice.Reading, error) {
+	return nil, fmt.Errorf("no sources")
+}
+func (nopBackend) Restart(string) {}
 
 func receiveGlobalSettings(p *Plugin, raw string) {
 	msg := json.RawMessage(raw)

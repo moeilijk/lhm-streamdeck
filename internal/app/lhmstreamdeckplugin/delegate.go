@@ -82,7 +82,7 @@ func (p *Plugin) sendSettingsStatus(action, context string, includeProfiles bool
 	}
 
 	status := "Disconnected"
-	if pt, err := p.getCachedPollTimeForSource(selectedProfileID); err == nil && pt != 0 {
+	if p.profileConnected(selectedProfileID, defaultProfileID) {
 		status = "Connected"
 	}
 
@@ -110,6 +110,10 @@ func (p *Plugin) OnConnected(c *websocket.Conn) {
 
 // OnWillAppear event
 func (p *Plugin) OnWillAppear(event *streamdeck.EvWillAppear) {
+	// A tile that names the default profile by id reads the primary source
+	// (default_profile_lhm.go).
+	defer p.followDefaultProfile()
+
 	if event.Action == dialAction && event.Payload.Controller == "Encoder" {
 		p.handleDialWillAppear(event)
 		return
@@ -177,6 +181,13 @@ func (p *Plugin) OnWillAppear(event *streamdeck.EvWillAppear) {
 		p.derivedSettings[event.Context] = &ds
 		p.derivedStates[event.Context] = &derivedState{graph: initDerivedGraph(&ds)}
 		p.mu.Unlock()
+		// Settings stored in an older format are written back converted, so
+		// the inspector reads the current format.
+		if _, converted := convertStoredSources(event.Payload.Settings); converted {
+			if err := p.sd.SetSettings(event.Context, &ds); err != nil {
+				log.Printf("OnWillAppear SetSettings converted: %v\n", err)
+			}
+		}
 		return
 	}
 
@@ -186,6 +197,13 @@ func (p *Plugin) OnWillAppear(event *streamdeck.EvWillAppear) {
 		p.compositeSettings[event.Context] = &cs
 		p.compositeStates[event.Context] = &compositeState{graphs: initCompositeGraphs(&cs)}
 		p.mu.Unlock()
+		// Settings stored in an older format are written back converted, so
+		// the inspector reads the current format.
+		if _, converted := convertStoredSources(event.Payload.Settings); converted {
+			if err := p.sd.SetSettings(event.Context, &cs); err != nil {
+				log.Printf("OnWillAppear SetSettings converted: %v\n", err)
+			}
+		}
 		return
 	}
 
@@ -520,11 +538,10 @@ func (p *Plugin) OnPropertyInspectorConnected(event *streamdeck.EvSendToPlugin) 
 	if err != nil {
 		log.Println("OnPropertyInspectorConnected getSettings", err)
 	}
-	profileID := p.resolvedSourceProfileID(settings.SourceProfileID)
-	sensors, err := p.sensorsWithTimeoutForSource(profileID, 2*time.Second)
+	sensors, err := p.sensors()
 	if err != nil {
 		log.Println("OnPropertyInspectorConnected Sensors", err)
-		go p.restartSource(p.runtimeForSource(profileID))
+		go p.restartSourcesOf(settings.SensorUID)
 		payload := evStatus{Error: true, Message: "Libre Hardware Monitor Unavailable"}
 		if err := p.sd.SendToPropertyInspector(event.Action, event.Context, payload); err != nil {
 			log.Printf("OnPropertyInspectorConnected SendToPropertyInspector: %v\n", err)
@@ -566,15 +583,7 @@ func (p *Plugin) OnPropertyInspectorConnected(event *streamdeck.EvSendToPlugin) 
 }
 
 func (p *Plugin) sendReadingsToPropertyInspector(action, context, sensorID string, settings *actionSettings) ([]hwsensorsservice.Reading, error) {
-	profileID := p.resolvedSourceProfileID(settings.SourceProfileID)
-	rt := p.runtimeForSource(profileID)
-	rt.mu.RLock()
-	hw := rt.hw
-	rt.mu.RUnlock()
-	if hw == nil {
-		return nil, fmt.Errorf("LHM bridge not ready")
-	}
-	readings, err := hw.ReadingsForSensorID(sensorID)
+	readings, err := p.readings(sensorID)
 	if err != nil {
 		log.Println("sendReadingsToPropertyInspector ReadingsForSensorID", err)
 		return nil, err
@@ -599,10 +608,32 @@ func (p *Plugin) sendReadingsToPropertyInspector(action, context, sensorID strin
 
 // OnSendToPlugin event
 func (p *Plugin) OnSendToPlugin(event *streamdeck.EvSendToPlugin) {
+	// A tile that names the default profile by id reads the primary source
+	// (default_profile_lhm.go).
+	defer p.followDefaultProfile()
+
 	var payload map[string]*json.RawMessage
 	err := json.Unmarshal(*event.Payload, &payload)
 	if err != nil {
 		log.Println("OnSendToPlugin unmarshal", err)
+	}
+
+	// The inspector's Source filter changed: send that source's readings.
+	if raw, ok := payload["requestCatalogSource"]; ok {
+		var sourceID string
+		if err := json.Unmarshal(*raw, &sourceID); err == nil {
+			p.sendCatalogOfSource(event.Action, event.Context, sourceID)
+		}
+		return
+	}
+
+	// "Tile source" in the inspector: move every sensor of the tile.
+	if raw, ok := payload["setTileSource"]; ok {
+		var sourceID string
+		if err := json.Unmarshal(*raw, &sourceID); err == nil {
+			p.setTileSource(event.Action, event.Context, sourceID)
+		}
+		return
 	}
 
 	if event.Action == dialAction && p.handleDialSendToPlugin(event, payload) {
@@ -679,17 +710,12 @@ func (p *Plugin) OnSendToPlugin(event *streamdeck.EvSendToPlugin) {
 				}
 				gs := p.globalSettings
 				p.mu.Unlock()
-				// Kill runtime for deleted profile
-				p.sourceMu.Lock()
-				if rt, exists := p.sources[profileID]; exists {
-					rt.mu.Lock()
-					if rt.c != nil {
-						rt.c.Kill()
-					}
-					rt.mu.Unlock()
-					delete(p.sources, profileID)
+				// Stop the bridge of the deleted profile. Tiles that still name
+				// it read 127.0.0.1:8085 from now on, as before.
+				if b, ok := p.backend.(*profileBackend); ok {
+					b.forget(profileID)
 				}
-				p.sourceMu.Unlock()
+				p.invalidateSourceCache()
 				if err := p.sd.SetGlobalSettings(gs); err != nil {
 					log.Printf("deleteSourceProfile SetGlobalSettings: %v\n", err)
 				}
@@ -720,23 +746,9 @@ func (p *Plugin) OnSendToPlugin(event *streamdeck.EvSendToPlugin) {
 					log.Printf("setSourceProfile SetGlobalSettings: %v\n", err)
 				}
 				if changed {
-					p.sourceMu.RLock()
-					rt := p.sources[sp.ID]
-					p.sourceMu.RUnlock()
-					if rt != nil {
-						rt.mu.Lock()
-						rt.profile.Host = sp.Host
-						rt.profile.Port = sp.Port
-						if rt.c != nil {
-							rt.c.Kill()
-						}
-						rt.c = nil
-						rt.hw = nil
-						rt.mu.Unlock()
-						p.mu.Lock()
-						invalidatePollCacheForRuntime(rt)
-						p.mu.Unlock()
-						go p.startSourceClient(rt)
+					p.invalidateSourceCache()
+					if err := p.backend.Start(); err != nil {
+						log.Printf("setSourceProfile backend Start: %v\n", err)
 					}
 				}
 				p.sendSettingsStatus("com.moeilijk.lhm.settings", targetContext, true)
@@ -760,6 +772,7 @@ func (p *Plugin) OnSendToPlugin(event *streamdeck.EvSendToPlugin) {
 				if err := p.sd.SetGlobalSettings(gs); err != nil {
 					log.Printf("setDefaultSourceProfile SetGlobalSettings: %v\n", err)
 				}
+				p.invalidateSourceCache()
 				p.sendSettingsStatus("com.moeilijk.lhm.settings", targetContext, true)
 			}
 			return
@@ -850,36 +863,6 @@ func (p *Plugin) OnSendToPlugin(event *streamdeck.EvSendToPlugin) {
 			}
 			return
 		}
-	}
-
-	// Handle source profile selection for reading, composite, and derived tiles.
-	if raw, ok := payload["sourceProfileId"]; ok {
-		var profileID string
-		if err := json.Unmarshal(*raw, &profileID); err == nil {
-			if event.Action == derivedAction {
-				p.mu.Lock()
-				if ds, exists := p.derivedSettings[event.Context]; exists {
-					ds.SourceProfileID = profileID
-					_ = p.sd.SetSettings(event.Context, ds)
-				}
-				p.mu.Unlock()
-			} else if event.Action == compositeAction {
-				p.mu.Lock()
-				if cs, exists := p.compositeSettings[event.Context]; exists {
-					cs.SourceProfileID = profileID
-					_ = p.sd.SetSettings(event.Context, cs)
-				}
-				p.mu.Unlock()
-			} else {
-				settings, err2 := p.am.getSettings(event.Context)
-				if err2 == nil {
-					settings.SourceProfileID = profileID
-					_ = p.sd.SetSettings(event.Context, &settings)
-					p.am.SetAction(event.Action, event.Context, &settings)
-				}
-			}
-		}
-		return
 	}
 
 	if event.Action == derivedAction {
@@ -1167,6 +1150,10 @@ func (p *Plugin) OnSendToPlugin(event *streamdeck.EvSendToPlugin) {
 
 // OnDidReceiveSettings handles action settings updates persisted by Stream Deck.
 func (p *Plugin) OnDidReceiveSettings(event *streamdeck.EvDidReceiveSettings) {
+	// A tile that names the default profile by id reads the primary source
+	// (default_profile_lhm.go).
+	defer p.followDefaultProfile()
+
 	if !p.isSettingsAction(event.Action, event.Context) {
 		return
 	}
@@ -1237,6 +1224,13 @@ func (p *Plugin) OnDidReceiveSettings(event *streamdeck.EvDidReceiveSettings) {
 
 // OnDidReceiveGlobalSettings handles global settings from Stream Deck
 func (p *Plugin) OnDidReceiveGlobalSettings(event *streamdeck.EvDidReceiveGlobalSettings) {
+	// The global settings are known now; Start is idempotent and brings the
+	// sensor sources up, also when the settings are empty.
+	defer func() {
+		if err := p.backend.Start(); err != nil {
+			log.Printf("backend Start: %v\n", err)
+		}
+	}()
 	if event.Payload.Settings == nil {
 		return
 	}
@@ -1247,7 +1241,8 @@ func (p *Plugin) OnDidReceiveGlobalSettings(event *streamdeck.EvDidReceiveGlobal
 	p.mu.RLock()
 	current := p.globalSettings
 	p.mu.RUnlock()
-	gs, incomplete, err := mergeGlobalSettings(current, *event.Payload.Settings)
+	raw, favoritesConverted := convertStoredFavorites(*event.Payload.Settings)
+	gs, incomplete, err := mergeGlobalSettings(current, raw)
 	if err != nil {
 		log.Printf("OnDidReceiveGlobalSettings: %v\n", err)
 		return
@@ -1266,39 +1261,16 @@ func (p *Plugin) OnDidReceiveGlobalSettings(event *streamdeck.EvDidReceiveGlobal
 	p.mu.Lock()
 	intervalChanged := gs.PollInterval != p.globalSettings.PollInterval
 
-	// Compute which profiles changed endpoint before updating globalSettings.
-	type profileDelta struct {
-		rt      *sourceRuntime
-		profile lhmSourceProfile
-	}
-	var endpointChanges []profileDelta
-	for _, newProf := range gs.SourceProfiles {
-		for _, oldProf := range p.globalSettings.SourceProfiles {
-			if oldProf.ID == newProf.ID {
-				if oldProf.Host != newProf.Host || oldProf.Port != newProf.Port {
-					p.sourceMu.RLock()
-					rt := p.sources[newProf.ID]
-					p.sourceMu.RUnlock()
-					if rt != nil {
-						endpointChanges = append(endpointChanges, profileDelta{rt: rt, profile: newProf})
-					}
-				}
-				break
-			}
-		}
-	}
-
 	p.globalSettings = gs
 	migrated := p.migrateSourceProfiles()
 	if intervalChanged {
 		p.pollTimeCacheTTL = pollTimeCacheTTLForInterval(time.Duration(gs.PollInterval) * time.Millisecond)
 	}
-	for _, d := range endpointChanges {
-		invalidatePollCacheForRuntime(d.rt)
-	}
 	p.mu.Unlock()
+	p.invalidateSourceCache()
+	p.followDefaultProfile()
 
-	if migrated || incomplete {
+	if migrated || incomplete || favoritesConverted {
 		p.mu.RLock()
 		persist := p.globalSettings
 		p.mu.RUnlock()
@@ -1310,41 +1282,6 @@ func (p *Plugin) OnDidReceiveGlobalSettings(event *streamdeck.EvDidReceiveGlobal
 	if intervalChanged {
 		interval := time.Duration(gs.PollInterval) * time.Millisecond
 		p.am.SetInterval(interval)
-	}
-
-	// Restart bridges whose endpoint changed.
-	for _, d := range endpointChanges {
-		rt := d.rt
-		rt.mu.Lock()
-		rt.profile = d.profile
-		if rt.c != nil {
-			rt.c.Kill()
-		}
-		rt.c = nil
-		rt.hw = nil
-		rt.mu.Unlock()
-		log.Printf("LHM endpoint changed for source %s, restarting bridge\n", d.profile.ID)
-		go p.startSourceClient(rt)
-	}
-
-	// Ensure a runtime exists and is started for each profile.
-	p.mu.RLock()
-	profiles := make([]lhmSourceProfile, len(p.globalSettings.SourceProfiles))
-	copy(profiles, p.globalSettings.SourceProfiles)
-	p.mu.RUnlock()
-
-	for _, prof := range profiles {
-		rt := p.runtimeForSource(prof.ID)
-		rt.mu.RLock()
-		needsStart := rt.hw == nil
-		rt.mu.RUnlock()
-		if needsStart {
-			go func(r *sourceRuntime) {
-				if err := p.startSourceClient(r); err != nil {
-					log.Printf("startSourceClient %s failed: %v\n", r.profile.ID, err)
-				}
-			}(rt)
-		}
 	}
 
 	p.updateAllSettingsTiles()

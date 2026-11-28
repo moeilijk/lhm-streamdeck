@@ -68,7 +68,6 @@ type actionSettings struct {
 	UnitTextColor            string  `json:"unitTextColor,omitempty"` // empty = follow the value colour
 	ValueOffset              float64 `json:"valueOffset,omitempty"`   // px shift of the value baseline
 	LineSpacing              float64 `json:"lineSpacing,omitempty"`   // multiplier on the line height, 0 = 1
-	SourceProfileID          string  `json:"sourceProfileId,omitempty"`
 	SensorUID                string  `json:"sensorUid"`
 	ReadingID                int32   `json:"readingId,string"`
 	ReadingLabel             string  `json:"readingLabel"`
@@ -129,14 +128,13 @@ type actionData struct {
 }
 
 type favoriteReading struct {
-	ID              string `json:"id"`
-	SourceProfileID string `json:"sourceProfileId,omitempty"`
-	SensorUID       string `json:"sensorUid"`
-	SensorName      string `json:"sensorName"`
-	ReadingID       int32  `json:"readingId,string"`
-	ReadingLabel    string `json:"readingLabel"`
-	ReadingUnit     string `json:"readingUnit"`
-	Category        string `json:"category,omitempty"`
+	ID           string `json:"id"`
+	SensorUID    string `json:"sensorUid"`
+	SensorName   string `json:"sensorName"`
+	ReadingID    int32  `json:"readingId,string"`
+	ReadingLabel string `json:"readingLabel"`
+	ReadingUnit  string `json:"readingUnit"`
+	Category     string `json:"category,omitempty"`
 }
 
 type evStatus struct {
@@ -149,6 +147,7 @@ type evSendSensorsPayloadSensor struct {
 	Name       string `json:"name"`
 	Category   string `json:"category,omitempty"`
 	SearchText string `json:"searchText,omitempty"`
+	Source     string `json:"source,omitempty"`
 }
 
 type evSendSensorsPayload struct {
@@ -169,6 +168,7 @@ type evSendReadingsPayloadReading struct {
 	SensorName string `json:"sensorName,omitempty"`
 	Category   string `json:"category,omitempty"`
 	SearchText string `json:"searchText,omitempty"`
+	Source     string `json:"source,omitempty"`
 }
 
 type evSendReadingsPayload struct {
@@ -176,11 +176,17 @@ type evSendReadingsPayload struct {
 	Settings *actionSettings                 `json:"settings"`
 }
 
+type evSendCatalogSource struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 type evSendCatalogPayloadCatalog struct {
-	Sensors        []*evSendSensorsPayloadSensor   `json:"sensors"`
-	Readings       []*evSendReadingsPayloadReading `json:"readings"`
-	Favorites      []favoriteReading               `json:"favorites,omitempty"`
-	SourceProfiles []lhmSourceProfile              `json:"sourceProfiles,omitempty"`
+	Sensors   []*evSendSensorsPayloadSensor   `json:"sensors"`
+	Readings  []*evSendReadingsPayloadReading `json:"readings"`
+	Favorites []favoriteReading               `json:"favorites,omitempty"`
+	Sources   []evSendCatalogSource           `json:"sources,omitempty"`
+	Source    string                          `json:"source"` // the source whose readings are included
 }
 
 type evSendCatalogPayload struct {
@@ -219,7 +225,6 @@ type compositeSlotSettings struct {
 }
 
 type compositeActionSettings struct {
-	SourceProfileID          string                   `json:"sourceProfileId,omitempty"`
 	SlotCount                int                      `json:"slotCount"`
 	Mode                     string                   `json:"mode"`
 	Slots                    [4]compositeSlotSettings `json:"slots"`
@@ -237,10 +242,9 @@ type derivedSlotSettings struct {
 }
 
 type derivedActionSettings struct {
-	SourceProfileID string                 `json:"sourceProfileId,omitempty"`
-	SlotCount       int                    `json:"slotCount"`
-	Formula         string                 `json:"formula"` // "sum","average","max","min","delta","pct"
-	Slots           [8]derivedSlotSettings `json:"slots"`
+	SlotCount int                    `json:"slotCount"`
+	Formula   string                 `json:"formula"` // "sum","average","max","min","delta","pct"
+	Slots     [8]derivedSlotSettings `json:"slots"`
 
 	// Tile-level display — mirrors actionSettings so threshold/color/format pipeline works unchanged
 	Title                    string      `json:"title"`
@@ -270,10 +274,9 @@ type derivedActionSettings struct {
 }
 
 type dialActionSettings struct {
-	SourceProfileID string           `json:"sourceProfileId,omitempty"`
-	ActiveIndex     int              `json:"activeIndex"`
-	Pages           []actionSettings `json:"pages"`
-	DefaultView     string           `json:"defaultView,omitempty"` // "", "fullscreen", "overview"
+	ActiveIndex int              `json:"activeIndex"`
+	Pages       []actionSettings `json:"pages"`
+	DefaultView string           `json:"defaultView,omitempty"` // "", "fullscreen", "overview"
 	// OverviewStyle selects how the overview (non-fullscreen) view renders:
 	// "" / "carousel" = the original horizontal carousel; "stacked" = vertically
 	// scrolling full-width strips with the active reading dominant and a peek of

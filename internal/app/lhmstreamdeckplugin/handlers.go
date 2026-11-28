@@ -15,17 +15,8 @@ import (
 )
 
 func (p *Plugin) handleSensorSelect(event *streamdeck.EvSendToPlugin, sdpi *evSdpiCollection) error {
-	settings0, _ := p.am.getSettings(event.Context)
-	profileID := p.resolvedSourceProfileID(settings0.SourceProfileID)
-	rt := p.runtimeForSource(profileID)
-	rt.mu.RLock()
-	hw := rt.hw
-	rt.mu.RUnlock()
-	if hw == nil {
-		return fmt.Errorf("LHM bridge not ready")
-	}
 	sensorid := sdpi.Value
-	readings, err := hw.ReadingsForSensorID(sensorid)
+	readings, err := p.readings(sensorid)
 	if err != nil {
 		return fmt.Errorf("handleSensorSelect ReadingsBySensor failed: %v", err)
 	}
@@ -117,8 +108,7 @@ func (p *Plugin) applyReadingSettings(context string, settings *actionSettings) 
 		return fmt.Errorf("settings are required")
 	}
 
-	profileID := p.resolvedSourceProfileID(settings.SourceProfileID)
-	r, _, err := p.getReadingForSource(profileID, settings.SensorUID, settings.ReadingID)
+	r, _, err := p.getReading(settings.SensorUID, settings.ReadingID)
 	if err != nil {
 		return fmt.Errorf("getReading: %v", err)
 	}
