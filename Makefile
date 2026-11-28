@@ -62,6 +62,7 @@ verify:
 	python3 scripts/test-linux-manifest.py
 	python3 scripts/test-manifest-action-names.py
 	bash scripts/test-av-check-files.sh
+	bash scripts/test-fix-settings-title-alignment.sh
 	streamdeck validate $(SDPLUGINDIR)
 
 # Both artifacts carry the manifest version in their filename (issue #78).
