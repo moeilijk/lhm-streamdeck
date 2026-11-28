@@ -14,9 +14,10 @@ const {
   createSlot, deleteSlot,
   mockReset, readGlobalSettings, ensureMockSourceProfile,
 } = require('./helpers');
+const PRODUCT = require("../../scripts/product-env");
 
-const SETTINGS_ACTION = 'com.moeilijk.lhm.settings';
-const DERIVED_ACTION  = 'com.moeilijk.lhm.derived';
+const SETTINGS_ACTION = PRODUCT.action("settings");
+const DERIVED_ACTION  = PRODUCT.action("derived");
 const KEY_SETTINGS = 22;
 const KEY_DERIVED  = 23;
 const PRESET_NAME  = 'it-global-settings-complete';

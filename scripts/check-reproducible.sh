@@ -13,6 +13,7 @@
 # them on the make command line, where they are visible and reach this script
 # through MAKEFLAGS: make reproducible GOBUILDFLAGS=
 set -euo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/product.env"
 
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 flags="$(make -s -C "$root_dir" --eval='print-flags: ; @echo $(GOBUILDFLAGS)' print-flags)"
@@ -37,13 +38,13 @@ build() {
   (
     cd "$src"
     # shellcheck disable=SC2086
-    GOOS=windows GOARCH=amd64 go build $flags -o "$out/lhm.exe" ./cmd/lhm_streamdeck_plugin
+    GOOS=windows GOARCH=amd64 go build $flags -o "$out/$PRODUCT_BIN.exe" "./cmd/${PRODUCT_BIN}_streamdeck_plugin"
     # shellcheck disable=SC2086
-    GOOS=windows GOARCH=amd64 go build $flags -o "$out/lhm-bridge.exe" ./cmd/lhm-bridge
+    GOOS=windows GOARCH=amd64 go build $flags -o "$out/$PRODUCT_BIN-bridge.exe" "./cmd/$PRODUCT_BIN-bridge"
     # shellcheck disable=SC2086
-    GOOS=linux GOARCH=amd64 go build $flags -o "$out/lhm" ./cmd/lhm_streamdeck_plugin
+    GOOS=linux GOARCH=amd64 go build $flags -o "$out/$PRODUCT_BIN" "./cmd/${PRODUCT_BIN}_streamdeck_plugin"
     # shellcheck disable=SC2086
-    GOOS=linux GOARCH=amd64 go build $flags -o "$out/lhm-bridge" ./cmd/lhm-bridge
+    GOOS=linux GOARCH=amd64 go build $flags -o "$out/$PRODUCT_BIN-bridge" "./cmd/$PRODUCT_BIN-bridge"
   )
 }
 
@@ -52,7 +53,7 @@ build "$work/one/src" "$work/one"
 build "$work/two/nested/deeper/src" "$work/two"
 
 status=0
-for bin in lhm.exe lhm-bridge.exe lhm lhm-bridge; do
+for bin in "$PRODUCT_BIN.exe" "$PRODUCT_BIN-bridge.exe" "$PRODUCT_BIN" "$PRODUCT_BIN-bridge"; do
   one="$(sha256sum "$work/one/$bin" | cut -d' ' -f1)"
   two="$(sha256sum "$work/two/$bin" | cut -d' ' -f1)"
   if [[ "$one" == "$two" ]]; then

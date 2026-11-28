@@ -18,6 +18,7 @@ function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 // ── DeckBridge port discovery ────────────────────────────────────────────────
 const LOG_PATH = '/tmp/deckbridge.log';
 const fs = require('fs');
+const PRODUCT = require("../../scripts/product-env");
 
 function readDeckBridgePorts() {
   let content = '';
@@ -129,13 +130,13 @@ async function createSlot(piPort, keyIndex, actionId, deviceId) {
   const state = await httpPost(piPort, '/api/slots', {
     deviceId,
     keyIndex,
-    pluginId: 'com.moeilijk.lhm',
+    pluginId: PRODUCT.id,
     actionId,
   });
   if (!state || !Array.isArray(state.slots)) {
     throw new Error('createSlot: unexpected response: ' + JSON.stringify(state).slice(0, 200));
   }
-  const slot = state.slots.find(s => (s.deviceId || deviceId) === deviceId && s.keyIndex === keyIndex && s.pluginId === 'com.moeilijk.lhm' && s.actionId === actionId);
+  const slot = state.slots.find(s => (s.deviceId || deviceId) === deviceId && s.keyIndex === keyIndex && s.pluginId === PRODUCT.id && s.actionId === actionId);
   if (!slot || !slot.context) {
     throw new Error(`createSlot: slot for keyIndex=${keyIndex} not found in state`);
   }
@@ -189,7 +190,7 @@ function mockReset() {
 
 // ── DeckBridge profile + global settings readers ─────────────────────────────
 const PROFILE_PATH = `${process.env.HOME}/.config/DeckBridge/profiles/default.json`;
-const GLOBAL_SETTINGS_PATH = `${process.env.HOME}/.config/DeckBridge/settings/com.moeilijk.lhm.json`;
+const GLOBAL_SETTINGS_PATH = `${process.env.HOME}/.config/DeckBridge/settings/${PRODUCT.id}.json`;
 
 function readGlobalSettings() {
   try { return JSON.parse(fs.readFileSync(GLOBAL_SETTINGS_PATH, 'utf8')); } catch (_) { return {}; }
@@ -276,7 +277,7 @@ async function getTileSettings(wsPort, context, action) {
 
 // ── Setup: ensure mock source profile is default ──────────────────────────────
 async function ensureMockSourceProfile(wsPort, settingsContext) {
-  const SETTINGS_ACTION = 'com.moeilijk.lhm.settings';
+  const SETTINGS_ACTION = PRODUCT.action("settings");
 
   // Connect as PI to settings tile
   const { ws, payload } = await connectPI(wsPort, settingsContext, SETTINGS_ACTION);

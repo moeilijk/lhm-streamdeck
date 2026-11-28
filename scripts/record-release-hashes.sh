@@ -12,14 +12,15 @@
 # change, so that is a replaced asset or a wrong record.
 #
 # Environment:
-#   RELEASE_REPO=o/r   GitHub repository (default moeilijk/lhm-streamdeck)
+#   RELEASE_REPO=o/r   GitHub repository (default: PRODUCT_REPO in product.env)
 #   HASHES_FILE=path   hash list (default release-hashes.txt in the repo root)
 set -euo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/product.env"
 
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-repo="${RELEASE_REPO:-moeilijk/lhm-streamdeck}"
+repo="${RELEASE_REPO:-$PRODUCT_REPO}"
 hashes_file="${HASHES_FILE:-$root_dir/release-hashes.txt}"
-plugin_dir="com.moeilijk.lhm.sdPlugin"
+plugin_dir="$PRODUCT_ID.sdPlugin"
 
 tag="${1:-}"
 built="${2:-$tag}"
@@ -61,11 +62,11 @@ if [[ -z "$windows_package" ]]; then
   echo "record-release-hashes: release $tag has no Windows .streamDeckPlugin asset" >&2
   exit 1
 fi
-record "$windows_package" "lhm.exe" "lhm.exe"
-record "$windows_package" "lhm-bridge.exe" "lhm-bridge.exe"
+record "$windows_package" "$PRODUCT_BIN.exe" "$PRODUCT_BIN.exe"
+record "$windows_package" "$PRODUCT_BIN-bridge.exe" "$PRODUCT_BIN-bridge.exe"
 if [[ -n "$linux_package" ]]; then
-  record "$linux_package" "linux/lhm" "lhm"
-  record "$linux_package" "linux/lhm-bridge" "lhm-bridge"
-  record "$linux_package" "linux/lhm-companion" "lhm-companion"
+  record "$linux_package" "linux/$PRODUCT_BIN" "$PRODUCT_BIN"
+  record "$linux_package" "linux/$PRODUCT_BIN-bridge" "$PRODUCT_BIN-bridge"
+  record "$linux_package" "linux/$PRODUCT_BIN-companion" "$PRODUCT_BIN-companion"
 fi
 echo "record-release-hashes: $added line(s) added for $tag"

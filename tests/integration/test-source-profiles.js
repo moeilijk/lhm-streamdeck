@@ -11,9 +11,10 @@ const {
   createSlot, deleteSlot, sdpi, getSlotSettings,
   mockReset, readGlobalSettings, ensureMockSourceProfile,
 } = require('./helpers');
+const PRODUCT = require("../../scripts/product-env");
 
-const SETTINGS_ACTION = 'com.moeilijk.lhm.settings';
-const READING_ACTION = 'com.moeilijk.lhm.reading';
+const SETTINGS_ACTION = PRODUCT.action("settings");
+const READING_ACTION = PRODUCT.action("reading");
 const KEY_SETTINGS = 31;
 const KEY_TILE = 9;
 const SENSOR = '/mockcpu/0';

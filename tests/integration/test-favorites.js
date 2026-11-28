@@ -9,9 +9,10 @@ const {
   createSlot, deleteSlot,
   mockReset, readGlobalSettings, ensureMockSourceProfile,
 } = require('./helpers');
+const PRODUCT = require("../../scripts/product-env");
 
-const SETTINGS_ACTION = 'com.moeilijk.lhm.settings';
-const READING_ACTION  = 'com.moeilijk.lhm.reading';
+const SETTINGS_ACTION = PRODUCT.action("settings");
+const READING_ACTION  = PRODUCT.action("reading");
 const KEY_SETTINGS = 28;  // settings tile for ensureMockSourceProfile only
 const KEY_TILE_A   = 29;  // tile we save the favorite from
 const KEY_TILE_B   = 30;  // tile we apply the favorite to

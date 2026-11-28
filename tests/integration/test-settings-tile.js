@@ -9,8 +9,9 @@ const {
   createSlot, deleteSlot,
   mockReset, readGlobalSettings, ensureMockSourceProfile,
 } = require('./helpers');
+const PRODUCT = require("../../scripts/product-env");
 
-const SETTINGS_ACTION = 'com.moeilijk.lhm.settings';
+const SETTINGS_ACTION = PRODUCT.action("settings");
 const KEY_SETTINGS = 27;
 
 async function run() {

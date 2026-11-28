@@ -17,11 +17,12 @@ const {
   mockSet, mockReset, ensureMockSourceProfile,
   MOCK_PORT,
 } = require('./helpers');
+const PRODUCT = require("../../scripts/product-env");
 
-const SETTINGS_ACTION  = 'com.moeilijk.lhm.settings';
-const READING_ACTION   = 'com.moeilijk.lhm.reading';
-const COMPOSITE_ACTION = 'com.moeilijk.lhm.composite';
-const DERIVED_ACTION   = 'com.moeilijk.lhm.derived';
+const SETTINGS_ACTION  = PRODUCT.action("settings");
+const READING_ACTION   = PRODUCT.action("reading");
+const COMPOSITE_ACTION = PRODUCT.action("composite");
+const DERIVED_ACTION   = PRODUCT.action("derived");
 const KEY_SETTINGS  = 4;
 const KEY_READING   = 5;
 const KEY_COMPOSITE = 6;

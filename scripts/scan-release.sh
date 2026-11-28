@@ -14,16 +14,17 @@
 # the binaries are fit to ship again.
 #
 # Environment:
-#   RELEASE_REPO=o/r   GitHub repository (default moeilijk/lhm-streamdeck)
+#   RELEASE_REPO=o/r   GitHub repository (default: PRODUCT_REPO in product.env)
 #   HASHES_FILE=path   hash list (default release-hashes.txt in the repo root)
 #   GOVULNCHECK=cmd    scanner command (default: govulncheck from PATH or
 #                      GOPATH/bin, else `go run` of the latest version)
 set -euo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/product.env"
 
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-repo="${RELEASE_REPO:-moeilijk/lhm-streamdeck}"
+repo="${RELEASE_REPO:-$PRODUCT_REPO}"
 hashes_file="${HASHES_FILE:-$root_dir/release-hashes.txt}"
-plugin_dir="com.moeilijk.lhm.sdPlugin"
+plugin_dir="$PRODUCT_ID.sdPlugin"
 # The binaries of a release, as "<name in release-hashes.txt>:<file in the
 # package>:<which package>[:optional]". A release has a Windows package and,
 # since the Linux build exists, a Linux package with "-linux" in its name.
@@ -31,11 +32,11 @@ plugin_dir="com.moeilijk.lhm.sdPlugin"
 # skipped. A binary marked optional was added to the package in a later
 # release: a package without it is not an error.
 binaries=(
-  "lhm.exe:lhm.exe:windows"
-  "lhm-bridge.exe:lhm-bridge.exe:windows"
-  "linux/lhm:lhm:linux"
-  "linux/lhm-bridge:lhm-bridge:linux"
-  "linux/lhm-companion:lhm-companion:linux:optional"
+  "$PRODUCT_BIN.exe:$PRODUCT_BIN.exe:windows"
+  "$PRODUCT_BIN-bridge.exe:$PRODUCT_BIN-bridge.exe:windows"
+  "linux/$PRODUCT_BIN:$PRODUCT_BIN:linux"
+  "linux/$PRODUCT_BIN-bridge:$PRODUCT_BIN-bridge:linux"
+  "linux/$PRODUCT_BIN-companion:$PRODUCT_BIN-companion:linux:optional"
 )
 
 out=""

@@ -20,20 +20,21 @@
 # machine that builds them, so a rebuild elsewhere gives other bytes, and
 # lhm-companion comes from its own repository.
 set -euo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/product.env"
 
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 hashes_file="${HASHES_FILE:-$root_dir/release-hashes.txt}"
 # "<name in release-hashes.txt>:<GOOS>:<package to build>"
 binaries=(
-  "lhm.exe:windows:./cmd/lhm_streamdeck_plugin"
-  "lhm-bridge.exe:windows:./cmd/lhm-bridge"
+  "$PRODUCT_BIN.exe:windows:./cmd/${PRODUCT_BIN}_streamdeck_plugin"
+  "$PRODUCT_BIN-bridge.exe:windows:./cmd/$PRODUCT_BIN-bridge"
 )
 
 tag="${1:-$(git -C "$root_dir" describe --tags --abbrev=0 --match 'v*')}"
 
 recorded() { awk -v key="$tag/$1" '$2 == key { print $1 }' "$hashes_file" | head -n 1; }
-built="$(awk -v key="$tag/lhm.exe" '$2 == key { sub(/^built:/, "", $3); print $3 }' "$hashes_file" | head -n 1)"
-if [[ -z "$(recorded lhm.exe)" || -z "$built" ]]; then
+built="$(awk -v key="$tag/$PRODUCT_BIN.exe" '$2 == key { sub(/^built:/, "", $3); print $3 }' "$hashes_file" | head -n 1)"
+if [[ -z "$(recorded "$PRODUCT_BIN.exe")" || -z "$built" ]]; then
   echo "verify-release: $tag is not in ${hashes_file#"$root_dir"/}" >&2
   exit 1
 fi

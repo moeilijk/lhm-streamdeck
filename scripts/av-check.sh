@@ -21,7 +21,7 @@
 #
 # Usage: scripts/av-check.sh [--upload] [--reanalyze] [--offline] [--update] [package]
 #        scripts/av-check.sh --list-files [package]
-#   package      defaults to the newest build/com.moeilijk.lhm-*.streamDeckPlugin
+#   package      defaults to the newest build/<plugin id>-*.streamDeckPlugin
 #   --upload     allow submitting unknown files to the online services
 #   --reanalyze  ask VirusTotal to rescan files it already knows (no upload)
 #   --offline    skip the online services
@@ -29,6 +29,7 @@
 #   --list-files only print the files that would be scanned, one per line
 # Exit: 0 clean, 10 at least one detection, 1 a scan could not be completed.
 set -uo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/product.env"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
@@ -53,7 +54,7 @@ done
 
 pkg="${1:-}"
 if [ -z "$pkg" ]; then
-  pkg=$(ls -t "$ROOT"/build/com.moeilijk.lhm-*.streamDeckPlugin 2>/dev/null | head -1)
+  pkg=$(ls -t "$ROOT"/build/"$PRODUCT_ID"-*.streamDeckPlugin 2>/dev/null | head -1)
   [ -n "$pkg" ] || { echo "no package in build/; run make release or pass a path" >&2; exit 1; }
 fi
 [ -r "$pkg" ] || { echo "cannot read package: $pkg" >&2; exit 1; }
@@ -65,8 +66,7 @@ trap 'rm -rf "$work"' EXIT
 
 # Extract the executables: entries directly inside the .sdPlugin directory
 # whose content is a PE ("MZ") or ELF image. Names are not assumed, so the
-# Windows package (lhm.exe, lhm-bridge.exe) and the Linux package (lhm,
-# lhm-bridge, lhm-companion) need no configuration.
+# Windows package and a Linux package need no configuration.
 files=("$pkg")
 while IFS= read -r entry; do
   unzip -q -j -o "$pkg" "$entry" -d "$work" || { echo "cannot extract $entry from $pkg" >&2; exit 1; }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Decides which lhm.exe and lhm-bridge.exe a release ships and records the
+# Decides which plugin and bridge executables a release ships and records the
 # hashes of what ships (issue #121, taken over from hwinfo-streamdeck #126).
 #
 # Windows reputation services judge unsigned files by hash, so a release
@@ -27,7 +27,7 @@
 # the release.
 #
 # Usage: scripts/release-binaries.sh [windows|linux]
-#   windows  decide and record lhm.exe and lhm-bridge.exe (default)
+#   windows  decide and record the two Windows executables (default)
 #   linux    put the Windows binaries of the decision back, because the Linux
 #            package contains them too, and print the hashes of the Linux
 #            binaries that were just built
@@ -39,15 +39,16 @@
 #   HASHES_FILE=path     hash list (default release-hashes.txt in the repo root)
 #   SDPLUGINDIR=path     plugin directory holding the binaries
 set -euo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/product.env"
 
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root_dir"
 
-plugin_dir="${SDPLUGINDIR:-$root_dir/com.moeilijk.lhm.sdPlugin}"
+plugin_dir="${SDPLUGINDIR:-$root_dir/$PRODUCT_ID.sdPlugin}"
 hashes_file="${HASHES_FILE:-$root_dir/release-hashes.txt}"
 mode="${1:-windows}"
-windows_binaries=(lhm.exe lhm-bridge.exe)
-linux_binaries=(lhm lhm-bridge lhm-companion)
+windows_binaries=("$PRODUCT_BIN.exe" "$PRODUCT_BIN-bridge.exe")
+linux_binaries=("$PRODUCT_BIN" "$PRODUCT_BIN-bridge" "$PRODUCT_BIN-companion")
 
 if [[ "$mode" != "windows" && "$mode" != "linux" ]]; then
   echo "usage: scripts/release-binaries.sh [windows|linux]" >&2
@@ -111,7 +112,7 @@ report_windows() {
   done
 }
 
-# decide_windows leaves the right lhm.exe and lhm-bridge.exe in the plugin
+# decide_windows leaves the right Windows executables in the plugin
 # directory and sets $windows_built to the release they were built for.
 windows_built="$tag"
 decide_windows() {
@@ -133,7 +134,7 @@ decide_windows() {
   mapfile -t dirs < <(
     GOOS=windows GOARCH=amd64 go list -deps \
       -f '{{if .Module}}{{if .Module.Main}}{{.Dir}}{{end}}{{end}}' \
-      ./cmd/lhm_streamdeck_plugin ./cmd/lhm-bridge |
+      "./cmd/${PRODUCT_BIN}_streamdeck_plugin" "./cmd/$PRODUCT_BIN-bridge" |
       sed "s#^$root_dir/##" | sort -u
   )
   if [[ ${#dirs[@]} -eq 0 ]]; then
@@ -186,7 +187,7 @@ decide_windows() {
   done
   rm -rf "$work"
   echo "binaries: reused from $prev (own Go code unchanged, hashes verified, no known vulnerabilities)"
-  windows_built="$(awk -v key="$prev/lhm.exe" '$2 == key { sub(/^built:/, "", $3); print $3 }' "$hashes_file" | head -n 1)"
+  windows_built="$(awk -v key="$prev/$PRODUCT_BIN.exe" '$2 == key { sub(/^built:/, "", $3); print $3 }' "$hashes_file" | head -n 1)"
   [[ -n "$windows_built" ]] || windows_built="$prev"
 }
 
