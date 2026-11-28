@@ -998,8 +998,8 @@ func (p *Plugin) resolveThresholdsForEval(local []Threshold, suppressed []string
 		return local
 	}
 	rtStr := readingType.String()
-	result := make([]Threshold, len(local), len(local)+len(globals))
-	copy(result, local)
+	// A copy, so appending the globals never writes into the tile's own slice.
+	result := append([]Threshold(nil), local...)
 outer:
 	for i := range globals {
 		gt := globals[i]

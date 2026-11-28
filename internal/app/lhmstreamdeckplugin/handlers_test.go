@@ -93,3 +93,41 @@ func (s stubSource) Name() string              { return hwsensorsservice.SourceD
 func (s stubSource) PollTime() uint64          { return s.pollTime }
 func (s stubSource) Available() bool           { return s.available }
 func (s stubSource) PollPeriod() time.Duration { return 0 }
+
+// The tile's own thresholds come first, then the globals of the reading's
+// type and those for every type, without the suppressed ones. The result is
+// a copy: the tile's slice is not written to, also when it has room left.
+func TestResolveThresholdsForEval(t *testing.T) {
+	p := &Plugin{globalSettings: globalSettings{GlobalThresholds: []Threshold{
+		{ID: "g-temp", ReadingType: "Temp"},
+		{ID: "g-fan", ReadingType: "Fan"},
+		{ID: "g-all"},
+		{ID: "g-off", ReadingType: "Temp"},
+	}}}
+	ids := func(ts []Threshold) string {
+		out := ""
+		for _, th := range ts {
+			out += th.ID + " "
+		}
+		return out
+	}
+
+	backing := []Threshold{{ID: "own-1"}, {ID: "own-2"}, {ID: "spare"}}
+	local := backing[:2]
+	got := p.resolveThresholdsForEval(local, []string{"g-off"}, hwsensorsservice.ReadingType(1))
+	if ids(got) != "own-1 own-2 g-temp g-all " {
+		t.Fatalf("thresholds %q", ids(got))
+	}
+	if backing[2].ID != "spare" {
+		t.Fatalf("the tile's own slice was written to: %q", backing[2].ID)
+	}
+
+	if got := p.resolveThresholdsForEval(nil, nil, hwsensorsservice.ReadingType(3)); ids(got) != "g-fan g-all " {
+		t.Fatalf("thresholds without own ones %q", ids(got))
+	}
+
+	p.globalSettings.GlobalThresholds = nil
+	if got := p.resolveThresholdsForEval(local, nil, hwsensorsservice.ReadingType(1)); ids(got) != "own-1 own-2 " {
+		t.Fatalf("thresholds without globals %q", ids(got))
+	}
+}
