@@ -49,28 +49,7 @@
   <div id="error" class="sdpi-wrapper localbody hiddenx">
     <div class="sdpi-heading">Plugin Error</div>
     <div class="sdpi-item">
-      <details open class="message caution">
-        <summary>Unable To Communicate With Libre Hardware Monitor</summary>
-        <p>
-          The plugin is unable to communicate with Libre Hardware Monitor
-        </p>
-        <p>Make sure it's running and the remote web server is enabled</p>
-        <p>Quick setup checklist:</p>
-        <ol>
-          <li>Open Libre Hardware Monitor.</li>
-          <li>Go to <strong>Options -> Remote Web Server</strong>.</li>
-          <li>Enable <strong>Active</strong>, set port to <strong>8085</strong>, and set <strong>Listen IP</strong> to
-            <strong>0.0.0.0</strong> (recommended) or your local IP.</li>
-          <li>Select <strong>Run</strong> to start the server.</li>
-        </ol>
-        <p>
-          Full setup details:
-          <a class="info" target="_blank"
-            href="https://github.com/moeilijk/lhm-streamdeck#libre-hardware-monitor-stream-deck-plugin">
-            documentation
-          </a>
-        </p>
-      </details>
+      <details open class="message caution" data-product-html="unavailable.reading"></details>
     </div>
   </div>
 
@@ -88,7 +67,7 @@
       <select class="sdpi-item-value select" id="tileSource" data-local-only="true"></select>
     </div>
 
-    <div class="sdpi-heading">Libre Hardware Monitor Sensors</div>
+    <div class="sdpi-heading" data-product-text="sensorsHeading"></div>
 
     <div class="sdpi-item">
       <div class="sdpi-item-label">Find</div>
@@ -595,8 +574,9 @@
     </template>
   </div>
   <!-- <script src="echomd.js"></script> -->
-  <script src="pi_utils.js?v=V5-prep.29"></script>
-  <script src="index_pi.js?v=V5-prep.29"></script>
+  <script src="product.js?v=V5-prep.30"></script>
+  <script src="pi_utils.js?v=V5-prep.30"></script>
+  <script src="index_pi.js?v=V5-prep.30"></script>
 </body>
 
 </html>

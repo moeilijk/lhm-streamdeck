@@ -1,0 +1,16 @@
+{
+  "index_pi.html": {
+    "unavailableHtml": "<summary>Unable To Communicate With Libre Hardware Monitor</summary><p> The plugin is unable to communicate with Libre Hardware Monitor </p><p>Make sure it's running and the remote web server is enabled</p><p>Quick setup checklist:</p><ol><li>Open Libre Hardware Monitor.</li><li>Go to <strong>Options -&gt; Remote Web Server</strong>.</li><li>Enable <strong>Active</strong>, set port to <strong>8085</strong>, and set <strong>Listen IP</strong> to <strong>0.0.0.0</strong> (recommended) or your local IP.</li><li>Select <strong>Run</strong> to start the server.</li></ol><p> Full setup details: <a class=\"info\" target=\"_blank\" href=\"https://github.com/moeilijk/lhm-streamdeck#libre-hardware-monitor-stream-deck-plugin\"> documentation </a></p>",
+    "sensorsHeading": "Libre Hardware Monitor Sensors"
+  },
+  "composite_pi.html": {
+    "unavailableHtml": "<summary>Unable To Communicate With Libre Hardware Monitor</summary><p>The plugin is unable to communicate with Libre Hardware Monitor.</p><p>Make sure it's running and the remote web server is enabled on port 8085.</p>"
+  },
+  "derived_pi.html": {
+    "unavailableHtml": "<summary>Unable To Communicate With Libre Hardware Monitor</summary><p>The plugin is unable to communicate with Libre Hardware Monitor.</p><p>Make sure it's running and the remote web server is enabled on port 8085.</p>"
+  },
+  "dial_pi.html": {
+    "unavailableHtml": "<summary>Unable To Communicate With Libre Hardware Monitor</summary><p>Make sure Libre Hardware Monitor is running and its remote web server is enabled.</p>",
+    "sensorsHeading": "Libre Hardware Monitor Sensors"
+  }
+}
