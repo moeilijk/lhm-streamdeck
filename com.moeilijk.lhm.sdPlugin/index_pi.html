@@ -250,18 +250,6 @@
         </div>
       </div>
 
-      <div class="sdpi-item show-label-row">
-        <div class="sdpi-item-label">Unavailable</div>
-        <div class="sdpi-item-value"><input type="checkbox" id="showTitleWhenUnavailable" />
-          <label for="showTitleWhenUnavailable"><span></span>Show title while waiting for data</label></div>
-      </div>
-      <div class="sdpi-item show-label-row">
-        <div class="sdpi-item-label">Idle display</div>
-        <div class="sdpi-item-value"><input type="checkbox" id="hideWhenZero" />
-          <label for="hideWhenZero"><span></span>Fade to title after zero readings</label></div>
-      </div>
-      <div class="sdpi-item"><div class="sdpi-item-label">Zero wait (s)</div>
-        <input class="sdpi-item-value" id="zeroHideDelaySeconds" type="number" min="1" max="3600" value="10" /></div>
       <div class="sdpi-item">
         <div class="sdpi-item-label">Graph style</div>
         <select class="sdpi-item-value select" id="graphStyle">
@@ -344,6 +332,38 @@
           </div>
           <span value="1">1</span>
         </div>
+      </div>
+
+      <div class="sdpi-item show-label-row" id="showTitleWhenUnavailableRow">
+        <div class="sdpi-item-label">Waiting title</div>
+        <div class="show-label-cell">
+          <input type="checkbox" class="show-label-checkbox" id="showTitleWhenUnavailable" />
+        </div>
+        <div class="sdpi-item-label empty"></div>
+        <div class="show-label-cell show-label-cell-spacer" aria-hidden="true"></div>
+      </div>
+
+      <div class="sdpi-item show-label-row" id="hideWhenZeroRow">
+        <div class="sdpi-item-label">Idle title</div>
+        <div class="show-label-cell">
+          <input type="checkbox" class="show-label-checkbox" id="hideWhenZero" />
+        </div>
+        <div class="sdpi-item-label empty"></div>
+        <div class="show-label-cell show-label-cell-spacer" aria-hidden="true"></div>
+      </div>
+
+      <div class="sdpi-item" id="zeroHideDelaySecondsRow">
+        <div class="sdpi-item-label">Idle after</div>
+        <select class="sdpi-item-value select" id="zeroHideDelaySeconds">
+          <option value="5">5s</option>
+          <option value="10">10s</option>
+          <option value="30">30s</option>
+          <option value="60">1 min</option>
+          <option value="300">5 min</option>
+          <option value="600">10 min</option>
+          <option value="1800">30 min</option>
+          <option value="3600">1 hour</option>
+        </select>
       </div>
     </details>
 
@@ -586,9 +606,9 @@
     </template>
   </div>
   <!-- <script src="echomd.js"></script> -->
-  <script src="product.js?v=V5-prep.30"></script>
-  <script src="pi_utils.js?v=V5-prep.30"></script>
-  <script src="index_pi.js?v=V5-prep.30"></script>
+  <script src="product.js?v=V5-prep.31"></script>
+  <script src="pi_utils.js?v=V5-prep.31"></script>
+  <script src="index_pi.js?v=V5-prep.31"></script>
 </body>
 
 </html>

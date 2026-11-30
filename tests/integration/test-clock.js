@@ -43,9 +43,13 @@ async function sampleImages(context, ms) {
 async function litPerBand(dataUrl) {
   const png = Buffer.from(dataUrl.split(',')[1], 'base64');
   const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  // Rows of the 72 px image the plugin draws. The emulator hands the key out
+  // scaled, so the rows scale along.
   const bands = { weekday: [6, 20], time: [26, 46], date: [54, 66] };
+  const scale = info.height / 72;
   const lit = { width: info.width, height: info.height };
-  for (const [name, [from, to]] of Object.entries(bands)) {
+  for (const [name, [from72, to72]] of Object.entries(bands)) {
+    const from = Math.round(from72 * scale), to = Math.round(to72 * scale);
     let n = 0;
     for (let y = from; y < to; y++) {
       for (let x = 0; x < info.width; x++) {
@@ -110,7 +114,7 @@ const DUTCH = {
       return;
     }
     const lit = await litPerBand(first);
-    if (lit.width === 72 && lit.height === 72 && lit.weekday > 20 && lit.time > 100 && lit.date > 15) {
+    if (lit.width === lit.height && lit.weekday > 20 && lit.time > 100 && lit.date > 15) {
       pass(`a new clock key shows weekday, time and date (${lit.weekday}/${lit.time}/${lit.date} lit pixels)`);
     } else {
       fail('a new clock key shows weekday, time and date: ' + JSON.stringify(lit));

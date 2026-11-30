@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -36,7 +37,23 @@ type convHW struct {
 	f        *convFixture
 }
 
-func (h *convHW) PollTime() (uint64, error) { return uint64(time.Now().UnixNano()), nil }
+// PollTime is the wall clock, as a source reports it, and never the same
+// twice: on Windows two polls a few hundred microseconds apart read the same
+// tick, and a tile skips a poll time it has drawn before.
+func (h *convHW) PollTime() (uint64, error) {
+	now := uint64(time.Now().UnixNano())
+	for {
+		last := convPollClock.Load()
+		if now <= last {
+			now = last + 1
+		}
+		if convPollClock.CompareAndSwap(last, now) {
+			return now, nil
+		}
+	}
+}
+
+var convPollClock atomic.Uint64
 
 func (h *convHW) Sensors() ([]hwsensorsservice.Sensor, error) { return nil, nil }
 

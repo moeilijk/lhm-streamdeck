@@ -160,12 +160,6 @@ function connectElgatoStreamDeckSocket(inPort, inUUID, inRegisterEvent, inInfo, 
       if (ghpInp) { ghpInp.value = settings.graphHeightPct || 100; positionRangeVal(ghpInp); }
       var gltInp = document.querySelector("#graphLineThickness input[type=range]");
       if (gltInp) { gltInp.value = settings.graphLineThickness || 1; positionRangeVal(gltInp); }
-      ["showTitleWhenUnavailable", "hideWhenZero"].forEach(function(id) {
-        var el = document.querySelector("#" + id);
-        if (el) el.checked = settings[id] === true;
-      });
-      var delayEl = document.querySelector("#zeroHideDelaySeconds");
-      if (delayEl) delayEl.value = settings.zeroHideDelaySeconds || 10;
       applyDisplayOptionSettings(settings);
       // Only the plugin's answer to a connect carries resetSupported. Other
       // messages with settings say nothing about the source.
@@ -434,11 +428,11 @@ function initPropertyInspector(initDelay) {
 }
 
 // Checkbox options of the reading tile whose element id equals their settings key.
-var displayOptionCheckboxIds = ["resetMinMaxOnPress", "condensedFont", "textShadow"];
+var displayOptionCheckboxIds = ["resetMinMaxOnPress", "condensedFont", "textShadow", "showTitleWhenUnavailable", "hideWhenZero"];
 
 // Select options of the reading tile, keyed by element id (= settings key), with
 // the value shown when the setting is absent.
-var displayOptionSelectDefaults = { scaleMode: "manual", graphStyle: "classic", unitDisplay: "inline" };
+var displayOptionSelectDefaults = { scaleMode: "manual", graphStyle: "classic", unitDisplay: "inline", zeroHideDelaySeconds: "10" };
 
 // Range options of the reading tile, keyed by the id of their row (= settings
 // key), with the value shown when the setting is absent. unitFontSize has no
@@ -463,6 +457,7 @@ function applyDisplayOptionSettings(settings) {
   if (unitColor) { unitColor.value = settings.unitTextColor || settings.valueTextColor || "#ffffff"; }
   updateScaleModeControls();
   updateUnitControls();
+  updateIdleControls();
 }
 
 // setResetSupported shows "Reset on press" only when the plugin reports that
@@ -488,6 +483,14 @@ function updateUnitControls() {
   });
 }
 
+// updateIdleControls shows "Idle after" only while the tile fades to its title
+// after zero readings.
+function updateIdleControls() {
+  var idle = document.querySelector("#hideWhenZero");
+  var row = document.querySelector("#zeroHideDelaySecondsRow");
+  if (idle && row) { row.style.display = idle.checked ? "" : "none"; }
+}
+
 // updateScaleModeControls hides the manual Min/Max inputs while the range is
 // derived automatically. The stored manual limits are kept for switching back.
 function updateScaleModeControls() {
@@ -508,6 +511,7 @@ function bindDisplayOptionControls() {
     if (!el) { return; }
     el.onchange = function() {
       sendValueToPlugin({ key: id, value: "", checked: this.checked }, "sdpi_collection");
+      updateIdleControls();
     };
   });
   var mode = document.querySelector("#scaleMode");
@@ -524,16 +528,6 @@ function wireRangeDisplays() {
       inp.oninput = function() { positionRangeVal(this); };
     }
   });
-  ["showTitleWhenUnavailable", "hideWhenZero"].forEach(function(id) {
-    var el = document.querySelector("#" + id);
-    if (el) el.onchange = function() {
-      sendValueToPlugin({ key: id, value: "", checked: this.checked }, "sdpi_collection");
-    };
-  });
-  var delayEl = document.querySelector("#zeroHideDelaySeconds");
-  if (delayEl) delayEl.onchange = function() {
-    sendValueToPlugin({ key: "zeroHideDelaySeconds", value: this.value }, "sdpi_collection");
-  };
   bindDisplayOptionControls();
   var textStrokeEl = document.querySelector("#textStroke");
   if (textStrokeEl) {

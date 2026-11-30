@@ -217,6 +217,8 @@ The standard **Libre Hardware Monitor** tile has a **Display** section in its Pr
 - **Text stroke** – draws a configurable-colour outline around the title and value labels.
 - **Update every** – override the global poll interval for this tile only (`Use global`, `1s`, `2s`, `5s`, `10s`, `30s`, `60s`).
 - **Smoothing** – EMA factor α (0.1–1.0). `1.0` = no smoothing. Threshold evaluation always uses the raw unsmoothed value, so alert accuracy is not affected.
+- **Waiting title** – shows the title of the tile, fitted to the key, in place of the placeholder image while there is no data yet: at startup and while the source is gone. Without a title the tile shows the label of its reading.
+- **Idle title** – fades the graph and the value to that title after the reading has been zero for the time under **Idle after** (`5s` to `1 hour`, default `10s`), and back as soon as the reading is above zero. Meant for readings that are only alive now and then, such as FPS. A tile with an active threshold alert keeps showing the reading. The fade takes 1.5 seconds and adds no samples to the graph.
 
 The **Scale** section sets the range of the graph:
 
@@ -251,12 +253,6 @@ Press the key while an alert is active to step through snooze presets: **5m**, *
 ## Credits
 
 Based on the excellent [hwinfo-streamdeck](https://github.com/moeilijk/hwinfo-streamdeck) plugin, originally created by Shayne Sweeney and maintained by me since 2026. Portions of this implementation and README were drafted with AI assistance and reviewed before release.
-
-### Optional idle reading display
-
-Reading actions can show a fitted, centered title while waiting for data at startup or after a disconnect. A separate option fades the graph and value into the title after continuous zero readings (1-3600 seconds, default 10); nonzero data reverses the fade. Both options are disabled by default and work for any reading, including FPS. Active threshold alerts prevent zero hiding.
-
-Transitions last 1.5 seconds and use a cosmetic 20 Hz timer; they do not add graph samples or change sensor polling. The title uses the configured title, then the reading label, then `LHM`.
 
 ## License
 

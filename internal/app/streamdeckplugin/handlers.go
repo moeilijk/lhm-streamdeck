@@ -613,9 +613,9 @@ func (p *Plugin) handleGraphVisuals(event *streamdeck.EvSendToPlugin, sdpi *evSd
 	case "hideWhenZero":
 		settings.HideWhenZero = sdpi.Checked
 	case "zeroHideDelaySeconds":
-		delay, err := strconv.Atoi(sdpi.Value)
-		if err != nil || delay < 1 || delay > 3600 {
-			return fmt.Errorf("zero wait must be 1-3600 seconds")
+		delay, err := zeroHideDelayFromPI(sdpi.Value)
+		if err != nil {
+			return err
 		}
 		settings.ZeroHideDelaySeconds = delay
 	case "resetMinMaxOnPress":

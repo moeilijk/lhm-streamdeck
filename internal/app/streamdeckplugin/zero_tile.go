@@ -2,6 +2,7 @@ package streamdeckplugin
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
@@ -14,10 +15,20 @@ import (
 	"golang.org/x/image/font"
 )
 
-// Animation uses the cosmetic 20 Hz ticker, never adding samples to history.
+// A reading tile can show its title in place of the graph and the value:
+// while it waits for data (ShowTitleWhenUnavailable) and after a time of zero
+// readings (HideWhenZero). The change between the two is a fade of
+// idleFadeSeconds, drawn by a 20 Hz ticker that adds no samples to the graph.
+
+const (
+	idleFadeSeconds     = 1.5
+	defaultZeroHideWait = 10 // seconds, when the tile has none set
+)
+
+// zeroTileState is the fade of one reading tile. Plugin.mu guards it.
 type zeroTileState struct {
 	since, last   time.Time
-	amount        float64
+	amount        float64 // 0 = the reading, 1 = the title
 	hidden, dirty bool
 	normal, idle  image.Image
 	normalPNG     []byte
@@ -27,7 +38,7 @@ type zeroTileState struct {
 
 func (z *zeroTileState) observe(now time.Time, enabled bool, value float64, delay int) {
 	if delay < 1 {
-		delay = 10
+		delay = defaultZeroHideWait
 	}
 	if !enabled || value != 0 {
 		z.since = time.Time{}
@@ -44,7 +55,7 @@ func (z *zeroTileState) advance(now time.Time) bool {
 	if z.last.IsZero() {
 		z.last = now
 	}
-	step := math.Max(0, now.Sub(z.last).Seconds()) / 1.5
+	step := math.Max(0, now.Sub(z.last).Seconds()) / idleFadeSeconds
 	z.last = now
 	previous := z.amount
 	if z.hidden {
@@ -55,14 +66,39 @@ func (z *zeroTileState) advance(now time.Time) bool {
 	return previous != z.amount
 }
 
+// zeroHideDelayFromPI reads the wait the inspector sends, in seconds. The
+// default is stored as 0, so a tile that never left it keeps no setting.
+func zeroHideDelayFromPI(value string) (int, error) {
+	delay, err := strconv.Atoi(value)
+	if err != nil || delay < 1 || delay > 3600 {
+		return 0, fmt.Errorf("idle wait must be 1-3600 seconds, got %q", value)
+	}
+	if delay == defaultZeroHideWait {
+		return 0, nil
+	}
+	return delay, nil
+}
+
+// readingIdentity names what a tile shows. A tile that moves to another
+// reading starts a new fade.
+func readingIdentity(s *actionSettings) string {
+	return s.SensorUID + "/" + strconv.FormatInt(int64(s.ReadingID), 10) + "/" + s.ReadingLabel
+}
+
+// setReadingImage shows the image of a reading. A tile that uses neither
+// option gets it at once. For the others the ticker draws it, mixed with the
+// title for as far as the tile has faded.
 func (p *Plugin) setReadingImage(context string, normal []byte, s *actionSettings, value float64) error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	z := p.zeroTiles[context]
-	if !s.HideWhenZero && z == nil {
+	// Nothing to fade and nothing left of an earlier fade: the plain image.
+	if !s.HideWhenZero && (z == nil || (z.amount == 0 && !z.waiting)) {
+		delete(p.zeroTiles, context)
+		p.mu.Unlock()
 		return p.sd.SetImage(context, normal)
 	}
-	identity := s.SensorUID + "/" + strconv.FormatInt(int64(s.ReadingID), 10) + "/" + s.ReadingLabel
+	defer p.mu.Unlock()
+	identity := readingIdentity(s)
 	if z == nil || z.identity != identity {
 		if p.zeroTiles == nil {
 			p.zeroTiles = make(map[string]*zeroTileState)
@@ -70,11 +106,7 @@ func (p *Plugin) setReadingImage(context string, normal []byte, s *actionSetting
 		z = &zeroTileState{identity: identity, last: time.Now()}
 		p.zeroTiles[context] = z
 	}
-	decoded, err := png.Decode(bytes.NewReader(normal))
-	if err != nil {
-		return err
-	}
-	z.normal, z.normalPNG = decoded, normal
+	z.normal, z.normalPNG = nil, normal // decoded when a fade needs it
 	z.idle = readingTitleImage(s)
 	z.waiting = false
 	z.observe(time.Now(), s.HideWhenZero && s.CurrentThresholdID == "", value, s.ZeroHideDelaySeconds)
@@ -82,24 +114,32 @@ func (p *Plugin) setReadingImage(context string, normal []byte, s *actionSetting
 	return nil
 }
 
+// readingTitleText is the title a tile fades to: its own title, else the
+// label of its reading, else the short name of the product.
+func readingTitleText(s *actionSettings) string {
+	if s.Title != "" {
+		return s.Title
+	}
+	if s.ReadingLabel != "" {
+		return s.ReadingLabel
+	}
+	return productShort
+}
+
 func readingTitleImage(s *actionSettings) *image.RGBA {
 	idle := image.NewRGBA(image.Rect(0, 0, tileWidth, tileHeight))
-	bg := hexToRGBA(s.BackgroundColor)
-	if bg == nil {
-		bg = &color.RGBA{0, 0, 0, 255}
+	// The colours of the tile, with the defaults OnWillAppear gives a tile
+	// that has none set.
+	bg := &color.RGBA{0, 0, 0, 255}
+	if s.BackgroundColor != "" {
+		bg = hexToRGBA(s.BackgroundColor)
 	}
-	fg := hexToRGBA(s.TitleColor)
-	if fg == nil {
-		fg = &color.RGBA{255, 255, 255, 255}
+	fg := &color.RGBA{183, 183, 183, 255}
+	if s.TitleColor != "" {
+		fg = hexToRGBA(s.TitleColor)
 	}
 	draw.Draw(idle, idle.Bounds(), image.NewUniform(bg), image.Point{}, draw.Src)
-	title := s.Title
-	if title == "" {
-		title = s.ReadingLabel
-	}
-	if title == "" {
-		title = "LHM"
-	}
+	title := readingTitleText(s)
 	size := 18.0
 	baseline := 42
 	// Fit the title inside six-pixel side margins and center its ink vertically.
@@ -129,58 +169,101 @@ func waitingReadingState(s *actionSettings, now time.Time) (*zeroTileState, erro
 	return &zeroTileState{
 		normal: idle, idle: idle, normalPNG: b.Bytes(), amount: 1,
 		hidden: true, waiting: true, last: now,
-		identity: s.SensorUID + "/" + strconv.FormatInt(int64(s.ReadingID), 10) + "/" + s.ReadingLabel,
+		identity: readingIdentity(s),
 	}, nil
 }
 
+// showReadingTitle puts the title on a tile that has no data yet.
 func (p *Plugin) showReadingTitle(context string, s *actionSettings) error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	if z := p.zeroTiles[context]; z != nil && z.waiting {
+		p.mu.Unlock()
 		return nil
 	}
 	z, err := waitingReadingState(s, time.Now())
 	if err != nil {
+		p.mu.Unlock()
 		return err
 	}
 	if p.zeroTiles == nil {
 		p.zeroTiles = make(map[string]*zeroTileState)
 	}
 	p.zeroTiles[context] = z
-	return p.sd.SetImage(context, z.normalPNG)
+	frame := z.normalPNG
+	p.mu.Unlock()
+	return p.sd.SetImage(context, frame)
 }
 
+// idleFrame is one image the ticker has to send.
+type idleFrame struct {
+	context      string
+	state        *zeroTileState
+	normalPNG    []byte
+	normal, idle image.Image
+	amount       float64
+}
+
+// updateZeroTiles moves every fade one tick on and sends the images that
+// changed. It collects them under the lock and draws and sends them outside
+// it, so a fade never holds up the other tiles.
 func (p *Plugin) updateZeroTiles(now time.Time) {
+	var frames []idleFrame
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	for context, z := range p.zeroTiles {
 		changed := z.advance(now)
 		if !changed && !z.dirty {
 			continue
 		}
-		frame := z.normalPNG
-		if z.amount > 0 {
-			img := image.NewRGBA(z.normal.Bounds())
-			// Smoothstep makes the fade settle gently at both ends.
-			a := z.amount * z.amount * (3 - 2*z.amount)
-			for y := 0; y < img.Bounds().Dy(); y++ {
-				for x := 0; x < img.Bounds().Dx(); x++ {
-					n := color.RGBAModel.Convert(z.normal.At(x, y)).(color.RGBA)
-					h := color.RGBAModel.Convert(z.idle.At(x, y)).(color.RGBA)
-					mix := func(v, w uint8) uint8 { return uint8(math.Round(float64(v)*(1-a) + float64(w)*a)) }
-					img.SetRGBA(x, y, color.RGBA{mix(n.R, h.R), mix(n.G, h.G), mix(n.B, h.B), 255})
+		z.dirty = false
+		frames = append(frames, idleFrame{context, z, z.normalPNG, z.normal, z.idle, z.amount})
+	}
+	p.mu.Unlock()
+
+	for _, f := range frames {
+		frame := f.normalPNG
+		if f.amount > 0 {
+			normal := f.normal
+			if normal == nil {
+				decoded, err := png.Decode(bytes.NewReader(f.normalPNG))
+				if err != nil {
+					continue
 				}
+				normal = decoded
 			}
-			var b bytes.Buffer
-			if err := png.Encode(&b, img); err != nil {
+			blended, err := blendIdleFrame(normal, f.idle, f.amount)
+			if err != nil {
 				continue
 			}
-			frame = b.Bytes()
+			frame = blended
 		}
-		if err := p.sd.SetImage(context, frame); err == nil {
-			z.dirty = false
+		if err := p.sd.SetImage(f.context, frame); err != nil {
+			p.mu.Lock()
+			if p.zeroTiles[f.context] == f.state {
+				f.state.dirty = true // send it again on the next tick
+			}
+			p.mu.Unlock()
 		}
 	}
+}
+
+// blendIdleFrame mixes the reading and the title. Smoothstep makes the fade
+// settle gently at both ends.
+func blendIdleFrame(normal, idle image.Image, amount float64) ([]byte, error) {
+	img := image.NewRGBA(normal.Bounds())
+	a := amount * amount * (3 - 2*amount)
+	mix := func(v, w uint8) uint8 { return uint8(math.Round(float64(v)*(1-a) + float64(w)*a)) }
+	for y := 0; y < img.Bounds().Dy(); y++ {
+		for x := 0; x < img.Bounds().Dx(); x++ {
+			n := color.RGBAModel.Convert(normal.At(x, y)).(color.RGBA)
+			h := color.RGBAModel.Convert(idle.At(x, y)).(color.RGBA)
+			img.SetRGBA(x, y, color.RGBA{mix(n.R, h.R), mix(n.G, h.G), mix(n.B, h.B), 255})
+		}
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
 }
 
 func (p *Plugin) runIdleTiles(done <-chan struct{}) {
