@@ -110,6 +110,7 @@ for TEST_FILE in \
   tests/integration/test-global-settings-complete.js \
   tests/integration/test-source-profiles.js \
   tests/integration/test-reading-options.js \
+  tests/integration/test-clock.js \
   tests/integration/test-source-gone.js; do
   echo ""
   echo "── $TEST_FILE ──"

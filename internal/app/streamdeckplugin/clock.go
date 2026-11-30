@@ -18,16 +18,16 @@ import (
 	"golang.org/x/image/math/fixed"
 )
 
-const clockAction = "com.moeilijk.lhm.clock"
-
-var clockWeekdays = [...]string{"ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"}
-
-var clockMonths = [...]string{"ЯНВ", "ФЕВ", "МАР", "АПР", "МАЙ", "ИЮН", "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"}
+// clockColonStep is the distance between two opacities of the colon. Sixteen
+// levels keep the fade even to the eye and hold a clock to about four images
+// a second, where every 50 ms tick would send twenty.
+const clockColonStep = 17
 
 // An eight-second cosine cycle has no abrupt changes at either end of the fade.
 func clockColonOpacity(now time.Time) uint8 {
 	phase := float64(now.UnixMilli()%8000) / 8000
-	return uint8(math.Round(255 * (0.5 + 0.5*math.Cos(2*math.Pi*phase))))
+	level := math.Round(255 * (0.5 + 0.5*math.Cos(2*math.Pi*phase)) / clockColonStep)
+	return uint8(level * clockColonStep)
 }
 
 func renderClock(now time.Time, settings clockSettings) ([]byte, error) {
@@ -35,8 +35,8 @@ func renderClock(now time.Time, settings clockSettings) ([]byte, error) {
 	draw.Draw(img, img.Bounds(), image.Black, image.Point{}, draw.Src)
 	white := &color.RGBA{255, 255, 255, 255}
 	var shadow *color.RGBA
-	weekday, date := clockCalendar(now, settings.Language)
-	drawCompositeCenteredText(img, weekday, 18, 12, white, shadow)
+	weekday, date := clockCalendar(now, settings)
+	drawCompositeCenteredText(img, weekday, 18, clockFitSize(weekday, 12), white, shadow)
 	face, err := graph.GetSharedFontFaceManager().GetFaceOfSize(20)
 	if err != nil {
 		return nil, err
@@ -56,13 +56,13 @@ func renderClock(now time.Time, settings clockSettings) ([]byte, error) {
 		}
 		d.DrawString(string(ch))
 	}
-	drawCompositeCenteredText(img, date, 63, 9, &color.RGBA{190, 190, 200, 255}, shadow)
+	drawCompositeCenteredText(img, date, 63, clockFitSize(date, 9), &color.RGBA{190, 190, 200, 255}, shadow)
 	var buf bytes.Buffer
 	err = png.Encode(&buf, img)
 	return buf.Bytes(), err
 }
 
-// The clock runs independently of sensor polling, including when LHM is offline.
+// The clock runs independently of sensor polling, also while the source is offline.
 func (p *Plugin) runClocks(done <-chan struct{}) {
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
@@ -76,10 +76,15 @@ func (p *Plugin) runClocks(done <-chan struct{}) {
 	}
 }
 
+// clockSettings is what the clock's inspector stores on the key. The inspector
+// supplies the names of the weekdays (Sunday first) and the months in the
+// chosen language. A key without them shows English.
 type clockSettings struct {
-	Language    string `json:"language"`
-	TwelveHour  bool   `json:"twelveHour"`
-	StaticColon bool   `json:"staticColon"`
+	Language    string     `json:"language"`
+	Weekdays    [7]string  `json:"weekdays"`
+	Months      [12]string `json:"months"`
+	TwelveHour  bool       `json:"twelveHour"`
+	StaticColon bool       `json:"staticColon"`
 }
 
 type clockState struct {
@@ -87,11 +92,30 @@ type clockState struct {
 	lastFrame string
 }
 
-func clockCalendar(now time.Time, language string) (string, string) {
-	if language == "ru" {
-		return clockWeekdays[now.Weekday()], now.Format("02") + " " + clockMonths[int(now.Month())-1]
+// clockCalendar gives the weekday and the date as the key shows them.
+func clockCalendar(now time.Time, settings clockSettings) (string, string) {
+	weekday := settings.Weekdays[now.Weekday()]
+	if weekday == "" {
+		weekday = now.Format("Mon")
 	}
-	return strings.ToUpper(now.Format("Mon")), strings.ToUpper(now.Format("02 Jan"))
+	month := settings.Months[int(now.Month())-1]
+	if month == "" {
+		month = now.Format("Jan")
+	}
+	return strings.ToUpper(weekday), now.Format("02") + " " + strings.ToUpper(month)
+}
+
+// clockFitSize is the font size at which txt fits the key: size, or smaller
+// for a long name such as the Latvian "SVĒTD".
+func clockFitSize(txt string, size float64) float64 {
+	const margin = 4
+	for ; size > 6; size -= 0.5 {
+		face, err := graph.GetSharedFontFaceManager().GetFaceOfSize(size)
+		if err != nil || font.MeasureString(face, txt).Ceil() <= tileWidth-2*margin {
+			break
+		}
+	}
+	return size
 }
 
 func (p *Plugin) setClockSettings(context string, raw *json.RawMessage) {
@@ -120,9 +144,10 @@ func (p *Plugin) updateClocks(now time.Time) {
 	var updates []update
 	p.mu.RLock()
 	for context, state := range p.clockContexts {
-		key := strconv.FormatInt(now.UnixMilli()/50, 10)
-		if state.settings.StaticColon {
-			key = now.Format("2006-01-02T15:04-0700")
+		// A new image when the minute turns or the colon reaches its next level.
+		key := now.Format("2006-01-02T15:04-0700")
+		if !state.settings.StaticColon {
+			key += "/" + strconv.Itoa(int(clockColonOpacity(now)))
 		}
 		if state.lastFrame != key {
 			updates = append(updates, update{context, state, state.settings, key})

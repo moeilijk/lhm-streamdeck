@@ -6,23 +6,6 @@
 	},
 	"Actions": [
 		{
-			"Icon": "actionIcon_clock",
-			"Name": "Clock",
-			"States": [
-				{
-					"Image": "clockImage",
-					"ShowTitle": false
-				}
-			],
-			"Controllers": [
-				"Keypad"
-			],
-			"SupportedInMultiActions": false,
-			"Tooltip": "Local time in the same style as your sensor tiles",
-			"UUID": "com.moeilijk.lhm.clock",
-			"PropertyInspectorPath": "clock_pi.html"
-		},
-		{
 			"Icon": "actionIcon",
 			"Name": "Libre Hardware Monitor",
 			"States": [
@@ -88,6 +71,23 @@
 			"Tooltip": "Display one Libre Hardware Monitor reading on the Stream Deck+ touch strip and rotate the dial to cycle readings",
 			"UUID": "com.moeilijk.lhm.dial",
 			"PropertyInspectorPath": "dial_pi.html"
+		},
+		{
+			"Icon": "actionIcon_clock",
+			"Name": "Clock",
+			"States": [
+				{
+					"Image": "clockImage",
+					"ShowTitle": false
+				}
+			],
+			"Controllers": [
+				"Keypad"
+			],
+			"SupportedInMultiActions": false,
+			"Tooltip": "Shows the local time and date in the style of the sensor tiles",
+			"UUID": "com.moeilijk.lhm.clock",
+			"PropertyInspectorPath": "clock_pi.html"
 		},
 		{
 			"Icon": "actionIcon_gear_white",

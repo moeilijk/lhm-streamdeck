@@ -193,6 +193,14 @@ In its Property Inspector:
 
 Each new page is given a distinct default colour from a palette so the list is easy to scan, and a page's graph history is preserved when you edit its settings.
 
+### Clock tile
+
+The **Clock** action shows the local time of the computer with the weekday above it and the date below it. It needs no sensor source and keeps running while Libre Hardware Monitor is stopped. Its Property Inspector has three settings:
+
+- **Language** – the language of the weekday and the month. The list holds the languages the plugin's font can draw, 31 at the moment, each under its own name. A key shows English until a language is chosen.
+- **Time format** – `24 hour`, or `12 hour` with AM/PM next to the date.
+- **Colon** – `Slow fade` fades the colon out and in over eight seconds, `Static` keeps it lit.
+
 ### Display options (standard tile)
 
 The standard **Libre Hardware Monitor** tile has a **Display** section in its Property Inspector:
@@ -249,7 +257,3 @@ Based on the excellent [hwinfo-streamdeck](https://github.com/moeilijk/hwinfo-st
 [GPL-3.0](LICENSE). As a derivative of the hwinfo-streamdeck plugin, this project carries the same license, applied with the permission of Shayne Sweeney, the original author.
 
 The plugin embeds the font Roboto Condensed Bold, which is licensed under the [Apache License 2.0](pkg/graph/fonts/LICENSE.txt). The license text ships with the plugin in `licenses/RobotoCondensed-LICENSE.txt`.
-
-### Clock action
-
-The Clock action displays local time with an uppercase weekday and abbreviated date, independently of LHM connectivity. Its property inspector offers English or Russian labels, 24-hour or 12-hour time (with AM/PM), and an eight-second colon fade or a static colon. Defaults are English, 24-hour time, and the slow fade. No existing action or profile is replaced.

@@ -524,6 +524,9 @@ func (p *Plugin) OnTitleParametersDidChange(event *streamdeck.EvTitleParametersD
 
 // OnPropertyInspectorConnected event
 func (p *Plugin) OnPropertyInspectorConnected(event *streamdeck.EvSendToPlugin) {
+	if event.Action == clockAction {
+		return // the clock's inspector reads and writes its own settings
+	}
 	if event.Action == dialAction {
 		p.handleDialPropertyInspectorConnected(event)
 		return
@@ -618,6 +621,9 @@ func (p *Plugin) sendReadingsToPropertyInspector(action, context, sensorID strin
 
 // OnSendToPlugin event
 func (p *Plugin) OnSendToPlugin(event *streamdeck.EvSendToPlugin) {
+	if event.Action == clockAction {
+		return
+	}
 	// A tile that names the default profile by id reads the primary source
 	// (default_profile_lhm.go).
 	defer p.followDefaultProfile()
