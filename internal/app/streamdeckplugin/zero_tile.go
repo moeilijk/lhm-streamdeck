@@ -79,6 +79,21 @@ func zeroHideDelayFromPI(value string) (int, error) {
 	return delay, nil
 }
 
+// showsZero tells whether the value text of a tile reads as zero. A tile is
+// idle by what it shows: 1.7 KB/s on a tile in MB/s reads "0.0".
+func showsZero(valueText string) bool {
+	zero := false
+	for _, c := range valueText {
+		if c >= '1' && c <= '9' {
+			return false
+		}
+		if c == '0' {
+			zero = true
+		}
+	}
+	return zero
+}
+
 // readingIdentity names what a tile shows. A tile that moves to another
 // reading starts a new fade.
 func readingIdentity(s *actionSettings) string {

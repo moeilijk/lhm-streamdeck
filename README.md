@@ -218,7 +218,7 @@ The standard **Libre Hardware Monitor** tile has a **Display** section in its Pr
 - **Update every** – override the global poll interval for this tile only (`Use global`, `1s`, `2s`, `5s`, `10s`, `30s`, `60s`).
 - **Smoothing** – EMA factor α (0.1–1.0). `1.0` = no smoothing. Threshold evaluation always uses the raw unsmoothed value, so alert accuracy is not affected.
 - **Waiting title** – shows the title of the tile, fitted to the key, in place of the placeholder image while there is no data yet: at startup and while the source is gone. Without a title the tile shows the label of its reading.
-- **Idle title** – fades the graph and the value to that title after the reading has been zero for the time under **Idle after** (`5s` to `1 hour`, default `10s`), and back as soon as the reading is above zero. Meant for readings that are only alive now and then, such as FPS. A tile with an active threshold alert keeps showing the reading. The fade takes 1.5 seconds and adds no samples to the graph.
+- **Idle title** – fades the graph and the value to that title after the tile has shown zero for the time under **Idle after** (`5s` to `1 hour`, default `10s`), and back as soon as it shows a value again. What counts is the value on the tile: 1.7 KB/s on a tile in MB/s reads 0 and is idle. Meant for readings that are only alive now and then, such as FPS. A tile with an active threshold alert keeps showing the reading. The fade takes 1.5 seconds and adds no samples to the graph.
 
 The **Scale** section sets the range of the graph:
 

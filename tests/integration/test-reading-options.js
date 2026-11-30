@@ -575,6 +575,13 @@ async function run() {
   shown = await waitForGreen(piPort, KEY_RANGE, true, 8000);
   if (shown.green > 0) pass('test 19 — a reading above zero brings the graph back');
   else fail('test 19 — the graph did not come back with a reading above zero');
+  // A reading the tile shows as 0 is idle as well, like 1.7 KB/s on a tile in MB/s.
+  await mockSet(OTHER_PATH, 0.3);
+  shown = await waitForGreen(piPort, KEY_RANGE, false, 15000);
+  if (shown.green === 0) pass('test 19 — a reading of 0.3 that the tile shows as 0 fades to the title');
+  else fail(`test 19 — a reading of 0.3 shown as 0 kept the graph, green on ${(shown.green * 100).toFixed(0)} % of the key`);
+  await mockSet(OTHER_PATH, 40);
+  await waitForGreen(piPort, KEY_RANGE, true, 8000);
   await setValue(wsPort, rangeCtx, 'zeroHideDelaySeconds', '10');
   await setOption(wsPort, rangeCtx, 'hideWhenZero', false);
   raw = getSlotSettings(rangeCtx) || {};

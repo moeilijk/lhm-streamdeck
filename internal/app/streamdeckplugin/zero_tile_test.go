@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	hwsensorsservice "github.com/moeilijk/lhm-streamdeck/pkg/service"
 	"github.com/moeilijk/lhm-streamdeck/pkg/streamdeck"
 )
 
@@ -375,5 +376,22 @@ func TestIdleTitleUsesTheColoursOfTheTile(t *testing.T) {
 	}
 	if red < 50 {
 		t.Fatalf("%d pixels in the title colour of the tile", red)
+	}
+}
+
+func TestTileIsIdleByTheValueItShows(t *testing.T) {
+	for text, want := range map[string]bool{
+		"0.0": true, "0": true, "-0.00": true, "0,0": true, "0 rpm": true,
+		"0.1": false, "1.7": false, "10": false, "": false, "N/A": false,
+	} {
+		if got := showsZero(text); got != want {
+			t.Errorf("showsZero(%q) = %v, want %v", text, got, want)
+		}
+	}
+	// 1726.8 B/s on a tile in MB/s, as the default format shows it.
+	p := &Plugin{}
+	text, _ := p.formatDisplayValue(p.normalizeForGraph(1.7, "KB/s", "MB"), "MB/s", "", hwsensorsservice.ReadingTypeOther)
+	if !showsZero(text) {
+		t.Fatalf("1.7 KB/s in MB/s shows %q, want a zero", text)
 	}
 }

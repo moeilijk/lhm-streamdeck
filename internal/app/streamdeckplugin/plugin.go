@@ -604,7 +604,11 @@ func (p *Plugin) updateTiles(data *actionData) {
 		return
 	}
 
-	err = p.setReadingImage(data.context, b, s, graphValue)
+	idleValue := graphValue
+	if showsZero(valueTextNoUnit) {
+		idleValue = 0
+	}
+	err = p.setReadingImage(data.context, b, s, idleValue)
 	if err != nil {
 		log.Printf("Failed to setImage: %v\n", err)
 		return
