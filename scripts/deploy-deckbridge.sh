@@ -13,7 +13,9 @@ plugin_dst="$HOME/.config/DeckBridge/plugins/com.moeilijk.lhm.sdPlugin"
 deckbridge_dir="$HOME/projects/GitHub/DeckBridge"
 companion_dir="$HOME/projects/GitHub/lhm-companion"
 companion_bin="$companion_dir/build/lhm-companion"
-companion_port=8085
+# Not 8085: with WSL in mirrored networking the emulator shares the ports of
+# Windows, and an LHM that starts during a run would lose its web server port.
+companion_port=18085
 settings_file="$HOME/.config/DeckBridge/settings/com.moeilijk.lhm.json"
 log_file="/tmp/deckbridge.log"
 companion_log="/tmp/lhm-companion.log"
@@ -119,6 +121,11 @@ for p in profiles:
         break
 else:
     profiles.append(entry)
+# The plugin starts a companion for every local profile. A local profile on
+# 8085 (the built-in default) would take the port of LHM on Windows.
+for p in profiles:
+    if p.get("host", "") in ("", "127.0.0.1", "localhost", "::1") and p.get("port", 0) in (0, 8085):
+        p["port"] = port
 data["defaultSourceProfileId"] = cid
 with open(path, "w") as f:
     json.dump(data, f, indent=2)

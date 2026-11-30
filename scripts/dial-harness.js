@@ -6,10 +6,10 @@ const { spawn } = require('child_process')
 const PRODUCT = require("./product-env");
 
 const pluginBin = process.argv[2]
-const companionUrl = process.argv[3] || 'http://127.0.0.1:8085/data.json'
+const companionUrl = process.argv[3] || 'http://127.0.0.1:18085/data.json'
 const m = companionUrl.match(/^https?:\/\/([^:/]+):(\d+)/)
 const host = m ? m[1] : '127.0.0.1'
-const port = m ? parseInt(m[2], 10) : 8085
+const port = m ? parseInt(m[2], 10) : 18085
 
 const PORT = 38123
 const PLUGIN_UUID = 'harness-plugin'
