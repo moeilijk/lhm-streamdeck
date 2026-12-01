@@ -664,8 +664,10 @@ func (p *Plugin) referencedSourceIDs() map[string]bool {
 		}
 	}
 	for _, dl := range p.dialSettings {
-		for _, page := range dl.Pages {
-			add(page.SensorUID)
+		for i := range dl.Pages {
+			for _, uid := range dialPageSensorUIDs(&dl.Pages[i]) {
+				add(uid)
+			}
 		}
 	}
 	return ids

@@ -183,6 +183,7 @@ In its Property Inspector:
   - **Colors / Fonts** – highlight, fill, value text, title text, background; title and value font size (`0` = automatic).
   - **Thresholds / Snooze / Global thresholds** – the full standard threshold feature set per page, including type-scoped global thresholds with per-page suppression.
 - **Bulk Add** – create many pages at once by rule (all readings on a sensor, a numbered set such as all CPU cores, or the same reading across matching sensors), with a live preview, individual deselect, and a name template (tokens `%n` number, `%r` reading, `%s` sensor).
+- **Derived** – add a page that shows a formula over several readings instead of one reading. The list holds the presets saved in the Property Inspector of a **Derived Metric** tile. The page gets its own copy of the preset under the name of the preset, so changing or deleting the preset later leaves the page as it is. Scale, display, smoothing and thresholds work as on any other page. To change the formula or its readings, change the preset on a Derived Metric tile and add the page again.
 - Dial-wide:
   - **Default view** – start in `Fullscreen` or `Overview`.
   - **Overview style** – `Stacked` (full-width strips) or `Carousel` (cards).

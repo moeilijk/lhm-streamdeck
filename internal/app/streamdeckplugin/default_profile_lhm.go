@@ -90,6 +90,15 @@ func (p *Plugin) followDefaultProfile() {
 				dl.Pages[i].SensorUID = uid
 				tileChanged = true
 			}
+			// A derived page reads through its slots.
+			if derived := dl.Pages[i].Derived; derived != nil {
+				for j := range derived.Slots {
+					if uid, ok := onDefaultProfile(derived.Slots[j].SensorUID, profile); ok {
+						derived.Slots[j].SensorUID = uid
+						tileChanged = true
+					}
+				}
+			}
 		}
 		if tileChanged {
 			changed = append(changed, stored{ctx, dl})

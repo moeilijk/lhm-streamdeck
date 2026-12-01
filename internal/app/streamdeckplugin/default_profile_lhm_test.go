@@ -132,3 +132,36 @@ func TestProfileConnected(t *testing.T) {
 		t.Fatalf("the default profile is connected without a poll time")
 	}
 }
+
+// The slots of a derived dial page follow the default profile like the page
+// of a reading does, and count as sources the deck reads.
+func TestDerivedDialPageFollowsTheDefaultProfile(t *testing.T) {
+	p, _, _ := newBackendPlugin(t)
+	rec := newSDRecorder(t)
+	p.sd = rec.sd
+	dial := json.RawMessage(`{"pages":[{"isValid":true,"derived":{"formula":"sum","slotCount":2,"slots":[{"sensorUid":"default::/a","isValid":true},{"sensorUid":"pc2::/b","isValid":true}]}}]}`)
+	dl, err := decodeDialSettings(&dial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.dialSettings["dial"] = &dl
+
+	if ids := p.referencedSourceIDs(); !ids["default"] || !ids["pc2"] {
+		t.Fatalf("sources the deck reads: %v, want default and pc2", ids)
+	}
+
+	p.followDefaultProfile()
+	slots := dl.Pages[0].Derived.Slots
+	if slots[0].SensorUID != "/a" || slots[1].SensorUID != "pc2::/b" {
+		t.Fatalf("slots %q and %q, want /a and pc2::/b", slots[0].SensorUID, slots[1].SensorUID)
+	}
+	stored := false
+	for _, ev := range rec.take() {
+		if ev.Event == "setSettings" && ev.Context == "dial" {
+			stored = true
+		}
+	}
+	if !stored {
+		t.Fatal("the dial with the changed slot was not stored")
+	}
+}
