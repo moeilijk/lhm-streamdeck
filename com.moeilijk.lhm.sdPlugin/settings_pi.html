@@ -14,42 +14,7 @@
 
 <body>
   <div class="sdpi-wrapper localbody">
-    <div class="sdpi-heading">Source Profiles</div>
-
-    <div class="sdpi-item">
-      <div class="sdpi-item-label">Profile</div>
-      <select class="sdpi-item-value select" id="sourceProfileSelect"></select>
-    </div>
-
-    <div class="sdpi-item">
-      <div class="sdpi-item-label"></div>
-      <div class="sdpi-item-value" style="display:flex;gap:4px;">
-        <button class="sdpi-item-value" id="addProfileBtn" onclick="addSourceProfile()">Add</button>
-        <button class="sdpi-item-value" id="deleteProfileBtn" onclick="deleteSourceProfile()">Delete</button>
-      </div>
-    </div>
-
-    <div class="sdpi-heading">LHM Connection</div>
-
-    <div class="sdpi-item">
-      <div class="sdpi-item-label">Name</div>
-      <input type="text" class="sdpi-item-value" id="profileName" placeholder="Default" />
-    </div>
-
-    <div class="sdpi-item">
-      <div class="sdpi-item-label">Host</div>
-      <input type="text" class="sdpi-item-value" id="lhmHost" value="127.0.0.1" placeholder="127.0.0.1" />
-    </div>
-
-    <div class="sdpi-item">
-      <div class="sdpi-item-label">Port</div>
-      <input type="number" class="sdpi-item-value" id="lhmPort" value="8085" min="1" max="65535" placeholder="8085" />
-    </div>
-
-    <div class="sdpi-item">
-      <div class="sdpi-item-label">Default Source</div>
-      <select class="sdpi-item-value select" id="defaultProfileSelect"></select>
-    </div>
+    <div data-product-replace="settings.sourcesHtml"></div>
 
     <div class="sdpi-heading">Refresh Rate</div>
 
@@ -69,8 +34,7 @@
       <details class="message info">
         <summary>Info</summary>
         <p>Lower values = faster updates but higher CPU usage.</p>
-        <p>Match this with <strong>LHM -&gt; Options -&gt; Update Interval</strong> for smooth graphs.</p>
-        <p>The plugin does not change the LHM update interval automatically.</p>
+        <p data-product-replace="settings.refreshHelpHtml"></p>
         <p>Changes apply immediately to all sensor tiles.</p>
       </details>
     </div>
@@ -205,7 +169,7 @@
     <div class="sdpi-heading">Status</div>
 
     <div class="sdpi-item">
-      <div class="sdpi-item-label">LHM Connection</div>
+      <div data-product-replace="settings.connectionLabelHtml"></div>
       <div class="sdpi-item-value" id="connectionStatus" style="color: #999;">Checking...</div>
     </div>
 
@@ -215,7 +179,9 @@
     </div>
   </div>
 
-  <script src="settings_pi.js?v=V5-prep.1"></script>
+  <script src="product.js?v=V5-prep.3"></script>
+  <script src="pi_utils.js?v=V5-prep.3"></script>
+  <script src="settings_pi.js?v=V5-prep.3"></script>
 </body>
 
 </html>

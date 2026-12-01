@@ -13,10 +13,9 @@ const {
   pass, fail, summary, sleep,
   waitForDeckBridge, connectPI, waitForMessage, sdpi,
   httpPost, createSlot, deleteSlot,
-  mockSet, mockReset,
-  getTileSettings, getSlotSettings, ensureMockSourceProfile,
-  MOCK_PORT,
+  getTileSettings, getSlotSettings,
 } = require('./helpers');
+const { prepareSource, mockSet, mockReset, mockSource, mockReadings, mockResetMinMax } = require('./product');
 
 const sharp = require(path.resolve(__dirname, '../../../DeckBridge/node_modules/sharp'));
 const PRODUCT = require("../../scripts/product-env");
@@ -32,25 +31,6 @@ const KEY_RANGE    = 16;  // tile for the Range modes, reads "CPU Total"
 
 const RESET_PATH = '/mockcpu/0/temperature/0'; // "CPU Package", the tile's reading
 const OTHER_PATH = '/mockcpu/0/load/0';        // "CPU Total", must stay untouched
-
-// Min/Value/Max of every mock reading, straight from the source the plugin polls.
-function mockReadings() {
-  return new Promise((resolve, reject) => {
-    http.get({ host: '127.0.0.1', port: MOCK_PORT, path: '/data.json' }, res => {
-      let out = '';
-      res.on('data', c => out += c);
-      res.on('end', () => {
-        const found = {};
-        const walk = n => {
-          if (n.SensorId) found[n.SensorId] = { min: parseFloat(n.Min), value: parseFloat(n.Value), max: parseFloat(n.Max) };
-          (n.Children || []).forEach(walk);
-        };
-        walk(JSON.parse(out));
-        resolve(found);
-      });
-    }).on('error', reject);
-  });
-}
 
 async function configureTile(wsPort, ctx, sensorUID, readingLabel) {
   const { ws, payload } = await connectPI(wsPort, ctx, READING_ACTION);
@@ -103,22 +83,6 @@ async function keyLit(piPort, keyIndex) {
     if (data[o] > 110 && data[o + 1] > 110 && data[o + 2] > 110) lit++;
   }
   return lit / (info.width * info.height);
-}
-
-// Takes the mock source away or brings it back.
-function mockSource(available) {
-  return new Promise((resolve, reject) => {
-    const data = JSON.stringify({ available });
-    const req = http.request({ host: '127.0.0.1', port: MOCK_PORT, path: '/source', method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) }
-    }, res => {
-      res.resume();
-      res.on('end', () => res.statusCode === 200 ? resolve() : reject(new Error('mock /source ' + res.statusCode)));
-    });
-    req.on('error', reject);
-    req.write(data);
-    req.end();
-  });
 }
 
 // Waits until the share of green on the key is zero (want=false) or above it.
@@ -269,7 +233,7 @@ async function run() {
   const ctx         = await createSlot(piPort, KEY_TILE, READING_ACTION);
   await sleep(1000);
 
-  await ensureMockSourceProfile(wsPort, settingsCtx);
+  await prepareSource(wsPort, settingsCtx);
   await sleep(1500);
   await configureTile(wsPort, ctx, '/mockcpu/0', 'CPU Package');
 
@@ -391,11 +355,7 @@ async function run() {
   if (s.scaleMode === 'sensor') pass('test 7 — scaleMode=sensor persisted');
   else fail(`test 7 — scaleMode not persisted: ${JSON.stringify(s.scaleMode)}`);
   // Narrow the recorded range to the current value, then widen it to 40..60.
-  await new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port: MOCK_PORT, method: 'POST', path: '/Sensor?action=ResetMinMax&id=' + encodeURIComponent(OTHER_PATH) }, res => { res.resume(); res.on('end', resolve); });
-    req.on('error', reject);
-    req.end();
-  });
+  await mockResetMinMax(OTHER_PATH);
   await mockSet(OTHER_PATH, 40);
   await sleep(POLL_MS * 2);
   await mockSet(OTHER_PATH, 60);

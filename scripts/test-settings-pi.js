@@ -112,6 +112,9 @@ function loadSandbox(opts = {}) {
   sandbox.window = sandbox;
 
   vm.createContext(sandbox);
+  // The page loads product.js before settings_pi.js: it holds the product's
+  // part of the inspector.
+  vm.runInContext(fs.readFileSync(PRODUCT.pluginDir + "/product.js", "utf8"), sandbox);
   vm.runInContext(fs.readFileSync(PRODUCT.pluginDir + "/settings_pi.js", "utf8"), sandbox);
 
   sandbox.websocket = {
@@ -368,6 +371,38 @@ function testGlobalThresholdWithoutEnabledRendersOpen() {
   assert(elements[".threshold-settings"].style.display === "block", "settings should be visible for enabled threshold");
 }
 
+// The plugin names the profile the Settings tile shows in every full status.
+// After Add that is the new profile and after Delete the default: the
+// inspector follows, select and fields.
+function testStatusMovesTheInspectorToTheSelectedProfile() {
+  const ws = { readyState: 1, send() {}, onopen: null, onmessage: null };
+  const { sandbox, elements } = loadSandbox({ mockSocket: ws });
+  sandbox.connectElgatoStreamDeckSocket("12345", "uuid-x", "registerPropertyInspector", "{}", JSON.stringify({
+    action: PRODUCT.action("settings"),
+    context: "ctx-x",
+  }));
+  const status = (payload) => ws.onmessage({ data: JSON.stringify({ event: "sendToPropertyInspector", payload }) });
+  const first = { id: "default", name: "This PC", host: "127.0.0.1", port: 8085 };
+  const added = { id: "source_1", name: "New Source", host: "127.0.0.1", port: 8085 };
+
+  status({ sourceProfiles: [first], defaultSourceProfileId: "default", selectedSourceProfileId: "default" });
+  assert(sandbox.selectedProfileId === "default" && elements.profileName.value === "This PC", "the inspector starts on the default profile");
+
+  // After Add.
+  status({ sourceProfiles: [first, added], defaultSourceProfileId: "default", selectedSourceProfileId: "source_1" });
+  assert(sandbox.selectedProfileId === "source_1", "after Add the inspector shows the new profile");
+  assert(elements.profileName.value === "New Source", "after Add the name field holds the new profile");
+  const picked = elements.sourceProfileSelect.children.filter((o) => o.selected).map((o) => o.value).join(",");
+  assert(picked === "source_1", "after Add the Profile select is on the new profile, got " + picked);
+  assert(elements.deleteProfileBtn.disabled === false, "the new profile can be deleted");
+
+  // After Delete.
+  status({ sourceProfiles: [first], defaultSourceProfileId: "default", selectedSourceProfileId: "default" });
+  assert(sandbox.selectedProfileId === "default", "after Delete the inspector is back on the default");
+  assert(elements.profileName.value === "This PC", "after Delete the name field holds the default profile");
+  assert(elements.deleteProfileBtn.disabled === true, "the default profile cannot be deleted");
+}
+
 function main() {
   testShowLabelPayload();
   testContextFanout();
@@ -380,7 +415,8 @@ function main() {
   testFocusedProfileInputIsNotOverwritten();
   testAddGlobalThresholdButtonSendsCommand();
   testGlobalThresholdWithoutEnabledRendersOpen();
-  process.stdout.write("settings-pi tests ok (10 cases)\n");
+  testStatusMovesTheInspectorToTheSelectedProfile();
+  process.stdout.write("settings-pi tests ok (11 cases)\n");
 }
 
 main();

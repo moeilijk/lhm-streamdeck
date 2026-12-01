@@ -9,14 +9,12 @@
 //
 // Key indices 4-7.
 
-const http = require('http');
 const {
   pass, fail, summary, sleep,
   waitForDeckBridge, connectPI, waitForMessage, sdpi,
   createSlot, deleteSlot,
-  mockSet, mockReset, ensureMockSourceProfile,
-  MOCK_PORT,
 } = require('./helpers');
+const { prepareSource, mockSet, mockReset, mockSource } = require('./product');
 const PRODUCT = require("../../scripts/product-env");
 
 const SETTINGS_ACTION  = PRODUCT.action("settings");
@@ -28,21 +26,6 @@ const KEY_READING   = 5;
 const KEY_COMPOSITE = 6;
 const KEY_DERIVED   = 7;
 const STATE_BASE = process.env.DECKBRIDGE_URL || 'http://127.0.0.1:34075';
-
-function mockSource(available) {
-  return new Promise((resolve, reject) => {
-    const data = JSON.stringify({ available });
-    const req = http.request({ host: '127.0.0.1', port: MOCK_PORT, path: '/source', method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) }
-    }, res => {
-      res.resume();
-      res.on('end', () => res.statusCode === 200 ? resolve() : reject(new Error('mock /source ' + res.statusCode)));
-    });
-    req.on('error', reject);
-    req.write(data);
-    req.end();
-  });
-}
 
 async function tileImage(context) {
   const res = await fetch(`${STATE_BASE}/api/state`);
@@ -107,7 +90,7 @@ async function run() {
   const ctxComposite = await createSlot(piPort, KEY_COMPOSITE, COMPOSITE_ACTION);
   const ctxDerived   = await createSlot(piPort, KEY_DERIVED,   DERIVED_ACTION);
   await sleep(1500);
-  await ensureMockSourceProfile(wsPort, ctxSettings);
+  await prepareSource(wsPort, ctxSettings);
   await sleep(1500);
 
   await configureSlot(wsPort, ctxReading, READING_ACTION, '', null, '/mockcpu/0', 'CPU Package');

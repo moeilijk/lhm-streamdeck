@@ -1,3 +1,5 @@
+//go:build !coreonly
+
 package streamdeckplugin
 
 import (
@@ -61,13 +63,13 @@ func (s stubSensor) SourceID() string { return "" }
 func newBackendPlugin(t *testing.T) (*Plugin, *profileBackend, map[string]*profileHW) {
 	t.Helper()
 	p := &Plugin{
-		globalSettings: globalSettings{
+		globalSettings: globalSettings{productGlobalSettings: productGlobalSettings{
 			SourceProfiles: []lhmSourceProfile{
 				{ID: "default", Name: "This PC", Host: "127.0.0.1", Port: 8085},
 				{ID: "pc2", Name: "PC 2", Host: "192.168.1.20", Port: 8085},
 			},
 			DefaultSourceProfileID: "default",
-		},
+		}},
 		am:                newActionManager(2 * time.Second),
 		compositeSettings: map[string]*compositeActionSettings{},
 		derivedSettings:   map[string]*derivedActionSettings{},

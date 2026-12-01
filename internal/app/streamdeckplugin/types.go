@@ -2,37 +2,30 @@ package streamdeckplugin
 
 import "encoding/json"
 
-// lhmSourceProfile represents a named Libre Hardware Monitor endpoint.
-type lhmSourceProfile struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Host string `json:"host"`
-	Port int    `json:"port"`
-}
-
 // globalSettings represents plugin-wide settings (not per-action)
 type globalSettings struct {
-	PollInterval           int                `json:"pollInterval"`                     // milliseconds: 250..10000 (matches LHM Update Interval options)
-	SourceProfiles         []lhmSourceProfile `json:"sourceProfiles,omitempty"`         // named LHM source profiles
-	DefaultSourceProfileID string             `json:"defaultSourceProfileId,omitempty"` // ID of the default source profile
-	FavoriteReadings       []favoriteReading  `json:"favoriteReadings,omitempty"`       // shared favorites for all tiles
-	GlobalThresholds       []Threshold        `json:"globalThresholds,omitempty"`       // shared threshold library
-	DerivedPresets         json.RawMessage    `json:"derivedPresets,omitempty"`         // Derived presets, owned by the Derived Property Inspector
-
-	// Legacy fields — kept for migration only, omitempty so they are dropped after migration
-	LhmHost string `json:"lhmHost,omitempty"`
-	LhmPort int    `json:"lhmPort,omitempty"`
+	PollInterval int `json:"pollInterval"` // milliseconds: 250..10000
+	// What the product stores next to the core's settings, on the same level
+	// of the JSON object.
+	productGlobalSettings
+	FavoriteReadings []favoriteReading `json:"favoriteReadings,omitempty"` // shared favorites for all tiles
+	GlobalThresholds []Threshold       `json:"globalThresholds,omitempty"` // shared threshold library
+	DerivedPresets   json.RawMessage   `json:"derivedPresets,omitempty"`   // Derived presets, owned by the Derived Property Inspector
+	// Fields of the product that are stored after the core's, which is where
+	// a product that had them before this split wrote them.
+	productLegacyGlobalSettings
 }
 
 // settingsTileSettings stores per-tile appearance settings for the settings action
 type settingsTileSettings struct {
-	TileBackground          string `json:"tileBackground"`                    // hex color for tile background
-	TileTextColor           string `json:"tileTextColor"`                     // hex color for tile value text
-	ShowLabel               bool   `json:"showLabel"`                         // toggles startup placeholder background
-	Title                   string `json:"title"`                             // title text, like graph tiles
-	TitleColor              string `json:"titleColor"`                        // title color, like graph tiles
-	ShowTitleInGraph        *bool  `json:"showTitleInGraph"`                  // mirrors graph tile title behavior
-	SelectedSourceProfileID string `json:"selectedSourceProfileId,omitempty"` // which source profile this tile monitors
+	TileBackground   string `json:"tileBackground"`   // hex color for tile background
+	TileTextColor    string `json:"tileTextColor"`    // hex color for tile value text
+	ShowLabel        bool   `json:"showLabel"`        // toggles startup placeholder background
+	Title            string `json:"title"`            // title text, like graph tiles
+	TitleColor       string `json:"titleColor"`       // title color, like graph tiles
+	ShowTitleInGraph *bool  `json:"showTitleInGraph"` // mirrors graph tile title behavior
+	// What the product stores with a settings tile.
+	productSettingsTileSettings
 }
 
 // Threshold represents a single configurable threshold level

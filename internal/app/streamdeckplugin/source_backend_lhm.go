@@ -1,3 +1,5 @@
+//go:build !coreonly
+
 package streamdeckplugin
 
 import (
@@ -227,9 +229,7 @@ func (b *profileBackend) allRuntimes() []*sourceRuntime {
 
 // primaryID is the profile behind the primary source.
 func (b *profileBackend) primaryID() string {
-	b.p.mu.RLock()
-	defer b.p.mu.RUnlock()
-	return b.p.globalSettings.DefaultSourceProfileID
+	return b.p.defaultProfileID()
 }
 
 // profileID maps a source id to the profile that serves it.
@@ -243,14 +243,13 @@ func (b *profileBackend) profileID(sourceID string) string {
 // sourceIDs lists the profiles, in their stored order, and then the sources
 // that tiles still name but that no profile serves any more.
 func (b *profileBackend) sourceIDs() []string {
-	b.p.mu.RLock()
-	ids := make([]string, 0, len(b.p.globalSettings.SourceProfiles))
+	profiles, _ := b.p.sourceProfiles()
+	ids := make([]string, 0, len(profiles))
 	known := map[string]bool{}
-	for _, sp := range b.p.globalSettings.SourceProfiles {
+	for _, sp := range profiles {
 		ids = append(ids, sp.ID)
 		known[sp.ID] = true
 	}
-	b.p.mu.RUnlock()
 
 	var removed []string
 	for id := range b.p.referencedSourceIDs() {
@@ -263,9 +262,8 @@ func (b *profileBackend) sourceIDs() []string {
 }
 
 func (b *profileBackend) profileByID(id string) (lhmSourceProfile, bool) {
-	b.p.mu.RLock()
-	defer b.p.mu.RUnlock()
-	for _, sp := range b.p.globalSettings.SourceProfiles {
+	profiles, _ := b.p.sourceProfiles()
+	for _, sp := range profiles {
 		if sp.ID == id {
 			return sp, true
 		}
@@ -404,28 +402,6 @@ func (rt *sourceRuntime) service() (hwsensorsservice.HardwareService, error) {
 	return hw, nil
 }
 
-// withTimeout runs call and gives up after timeout.
-func withTimeout[T any](timeout time.Duration, what string, call func() (T, error)) (T, error) {
-	type result struct {
-		v   T
-		err error
-	}
-	ch := make(chan result, 1)
-	go func() {
-		v, err := call()
-		ch <- result{v, err}
-	}()
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
-	select {
-	case res := <-ch:
-		return res.v, res.err
-	case <-timer.C:
-		var zero T
-		return zero, fmt.Errorf("%s timeout", what)
-	}
-}
-
 // profileSource is one source profile as a source.
 type profileSource struct {
 	id         string
@@ -444,10 +420,7 @@ func (s profileSource) PollPeriod() time.Duration { return s.pollPeriod }
 // pollPeriod is how often a profile's poll time moves: the plugin fetches
 // every source once per poll interval.
 func (b *profileBackend) pollPeriod() time.Duration {
-	if b.p.am == nil {
-		return defaultPollInterval
-	}
-	return b.p.am.GetInterval()
+	return b.p.pollInterval()
 }
 
 // activeSourceIDs are the profiles whose poll time is kept fresh: the
@@ -458,13 +431,9 @@ func (b *profileBackend) activeSourceIDs() map[string]bool {
 	for id := range b.p.referencedSourceIDs() {
 		active[b.profileID(id)] = true
 	}
-	b.p.mu.RLock()
-	for _, ts := range b.p.settingsContexts {
-		if ts != nil && ts.SelectedSourceProfileID != "" {
-			active[ts.SelectedSourceProfileID] = true
-		}
+	for _, id := range b.p.selectedProfiles() {
+		active[id] = true
 	}
-	b.p.mu.RUnlock()
 	return active
 }
 
@@ -637,64 +606,35 @@ func (b *profileBackend) Readings(uid string, timeout time.Duration) ([]hwsensor
 // tiles that are on the deck now.
 func (p *Plugin) referencedSourceIDs() map[string]bool {
 	ids := map[string]bool{}
-	add := func(uid string) {
-		if uid == "" {
-			return
-		}
-		sid, _ := hwsensorsservice.SplitSensorUID(uid)
-		ids[sid] = true
-	}
-	if p.am != nil {
-		for _, a := range p.am.AllActions() {
-			if a.settings != nil {
-				add(a.settings.SensorUID)
-			}
-		}
-	}
-	p.mu.RLock()
-	defer p.mu.RUnlock()
-	for _, cs := range p.compositeSettings {
-		for i := 0; i < cs.SlotCount && i < len(cs.Slots); i++ {
-			add(cs.Slots[i].SensorUID)
-		}
-	}
-	for _, ds := range p.derivedSettings {
-		for i := 0; i < ds.SlotCount && i < len(ds.Slots); i++ {
-			add(ds.Slots[i].SensorUID)
-		}
-	}
-	for _, dl := range p.dialSettings {
-		for i := range dl.Pages {
-			for _, uid := range dialPageSensorUIDs(&dl.Pages[i]) {
-				add(uid)
-			}
-		}
+	for _, uid := range p.sensorUIDsInUse() {
+		sourceID, _ := hwsensorsservice.SplitSensorUID(uid)
+		ids[sourceID] = true
 	}
 	return ids
 }
 
 // migrateSourceProfiles synthesises a Default profile from legacy LhmHost/LhmPort
-// when SourceProfiles is empty. Must be called under p.mu write lock.
+// when SourceProfiles is empty.
 // Returns true if migration happened and global settings should be persisted.
-func (p *Plugin) migrateSourceProfiles() bool {
-	if len(p.globalSettings.SourceProfiles) > 0 {
+func migrateSourceProfiles(s *productGlobalSettings, legacy *productLegacyGlobalSettings) bool {
+	if len(s.SourceProfiles) > 0 {
 		return false
 	}
-	host := p.globalSettings.LhmHost
+	host := legacy.LhmHost
 	if host == "" {
 		host = "127.0.0.1"
 	}
-	port := p.globalSettings.LhmPort
+	port := legacy.LhmPort
 	if port <= 0 || port > 65535 {
 		port = 8085
 	}
-	p.globalSettings.SourceProfiles = []lhmSourceProfile{
+	s.SourceProfiles = []lhmSourceProfile{
 		{ID: "default", Name: "Default", Host: host, Port: port},
 	}
-	p.globalSettings.DefaultSourceProfileID = "default"
+	s.DefaultSourceProfileID = "default"
 	// Drop legacy fields after migration
-	p.globalSettings.LhmHost = ""
-	p.globalSettings.LhmPort = 0
+	legacy.LhmHost = ""
+	legacy.LhmPort = 0
 	// Favorites from before source profiles have plain sensor UIDs, which
 	// read the primary source: the profile made here.
 	return true
@@ -710,33 +650,28 @@ func (p *Plugin) setLhmEndpoint(host string, port int) {
 		port = 8085
 	}
 
-	p.mu.Lock()
-	defaultID := p.globalSettings.DefaultSourceProfileID
+	defaultID := ""
 	changed := false
-	for i := range p.globalSettings.SourceProfiles {
-		sp := &p.globalSettings.SourceProfiles[i]
-		if sp.ID == defaultID {
-			if sp.Host != host || sp.Port != port {
-				sp.Host = host
-				sp.Port = port
-				changed = true
+	gs := p.changeSourceProfiles(func(s *productGlobalSettings) {
+		defaultID = s.DefaultSourceProfileID
+		for i := range s.SourceProfiles {
+			sp := &s.SourceProfiles[i]
+			if sp.ID == defaultID {
+				if sp.Host != host || sp.Port != port {
+					sp.Host = host
+					sp.Port = port
+					changed = true
+				}
+				break
 			}
-			break
 		}
-	}
-	gs := p.globalSettings
-	p.mu.Unlock()
+	})
 
 	if !changed {
 		return
 	}
 
-	if err := p.sd.SetGlobalSettings(gs); err != nil {
-		log.Printf("SetGlobalSettings failed: %v\n", err)
-	}
-	p.invalidateSourceCache()
-	if err := p.backend.Start(); err != nil {
-		log.Printf("backend Start: %v\n", err)
-	}
+	p.storeGlobalSettings(gs, "setLhmEndpoint")
+	p.sourcesChanged(true, "setLhmEndpoint")
 	log.Printf("LHM endpoint changed to %s:%d for source %s, restarting bridge\n", host, port, defaultID)
 }

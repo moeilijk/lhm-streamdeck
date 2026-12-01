@@ -8,9 +8,9 @@ const {
   pass, fail, summary, sleep,
   waitForDeckBridge, connectPI, waitForMessage, sendToPlugin, sdpi,
   createSlot, deleteSlot,
-  mockSet, mockReset,
-  getDerivedTileSettings, getTileSettings, readGlobalSettings, ensureMockSourceProfile,
+  getDerivedTileSettings, getTileSettings, readGlobalSettings,
 } = require('./helpers');
+const { prepareSource, mockSet, mockReset } = require('./product');
 const PRODUCT = require("../../scripts/product-env");
 
 const SETTINGS_ACTION = PRODUCT.action("settings");
@@ -84,7 +84,7 @@ async function run() {
   const readingCtx  = await createSlot(piPort, KEY_READING,  READING_ACTION);
   await sleep(1000);
 
-  await ensureMockSourceProfile(wsPort, settingsCtx);
+  await prepareSource(wsPort, settingsCtx);
   await sleep(1500);
 
   // Configure derived tile: 2 slots, formula=average, both CPU Package temp

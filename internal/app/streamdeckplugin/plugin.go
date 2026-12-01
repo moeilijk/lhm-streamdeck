@@ -29,7 +29,7 @@ type Plugin struct {
 	scaleResetAfter map[string]uint64
 	mu              sync.RWMutex // protects maps and cached state below
 
-	backend     sourceBackend // the sensor sources (source_backend_lhm.go)
+	backend     sourceBackend // the sensor sources (the source_backend file of the product)
 	sourceCache sourceCache   // the source list, cached for pollTimeCacheTTL
 	sd          *streamdeck.StreamDeck
 	am          *actionManager
@@ -129,7 +129,7 @@ func NewPlugin(port, uuid, event, info string) (*Plugin, error) {
 		log.Printf("Warning: could not cache placeholder image\n")
 	}
 
-	p.backend = newProfileBackend(p)
+	p.backend = newSourceBackend(p)
 	p.sd = streamdeck.NewStreamDeck(port, uuid, event, info)
 	return p, nil
 }

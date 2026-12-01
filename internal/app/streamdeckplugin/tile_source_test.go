@@ -1,40 +1,61 @@
 package streamdeckplugin
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // "Tile source" moves every sensor of a tile to another source: the tile
-// then reads the same sensors from that source's endpoint, and the primary
-// source gives plain UIDs again.
+// then follows that source, and the local source gives plain UIDs again.
 func TestSetTileSourceMovesTheTile(t *testing.T) {
-	f := newConvFixture(t)
+	f := newTileFixture(t)
+	f.p.am = newActionManager(time.Second)
 
-	f.compositeTile("comp", `{"slotCount":2,"mode":"graph","slots":[
-		{"sensorUid":"p::/x","readingId":"1","isValid":true,"min":0,"max":100},
-		{"sensorUid":"/y","readingId":"2","isValid":true,"min":0,"max":100}]}`)
-	f.expect("composite before", endpointDefault+" /y, "+endpointP+" /x")
-	f.nextPoll()
-	f.p.setTileSource(compositeAction, "comp", "q")
-	f.expect("composite moved to q", endpointQ+" /x, "+endpointQ+" /y")
-	if got := f.p.compositeSettings["comp"].Slots[0].SensorUID; got != "q::/x" {
-		t.Fatalf("slot UID %q, want q::/x", got)
+	// Only the remote machine is polling.
+	f.composite("comp", localUID, "/gpu")
+	f.poll(false, true)
+	f.p.updateCompositeTile("comp")
+	f.expect("composite on the local source", "pi-error", "placeholder")
+
+	f.poll(false, true)
+	f.p.setTileSource(compositeAction, "comp", "remote0")
+	f.expect("composite moved to remote0", "setSettings", "pi-show-ui", "image")
+	for i, want := range []string{"remote0::/cpu", "remote0::/gpu"} {
+		if got := f.p.compositeSettings["comp"].Slots[i].SensorUID; got != want {
+			t.Fatalf("slot %d UID %q, want %q", i, got, want)
+		}
 	}
 
-	f.derivedTile("der", `{"slotCount":2,"formula":"sum","min":0,"max":100,"slots":[
-		{"sensorUid":"q::/x","readingId":"1","isValid":true},
-		{"sensorUid":"q::/y","readingId":"1","isValid":true}]}`)
-	f.take()
-	f.nextPoll()
+	f.derived("der", remoteUID, "remote0::/gpu")
+	f.poll(false, true)
+	f.p.updateDerivedTile("der")
+	f.expect("derived on remote0", "image")
+
+	f.poll(false, true)
 	f.p.setTileSource(derivedAction, "der", "")
-	f.expect("derived moved to the primary source", endpointDefault+" /x, "+endpointDefault+" /y")
-	if got := f.p.derivedSettings["der"].Slots[1].SensorUID; got != "/y" {
-		t.Fatalf("slot UID %q, want /y", got)
+	f.expect("derived moved to the local source", "setSettings", "pi-error", "placeholder")
+	for i, want := range []string{"/cpu", "/gpu"} {
+		if got := f.p.derivedSettings["der"].Slots[i].SensorUID; got != want {
+			t.Fatalf("slot %d UID %q, want %q", i, got, want)
+		}
 	}
 
-	f.readingTile("r", readingJSON("", "/x"))
-	f.take()
-	f.p.setTileSource(readingAction, "r", "p")
-	settings, _ := f.p.am.getSettings("r")
-	if settings.SensorUID != "p::/x" {
-		t.Fatalf("reading tile UID %q, want p::/x", settings.SensorUID)
+	// A slot without a sensor stays empty.
+	f.composite("empty", "")
+	f.p.setTileSource(compositeAction, "empty", "remote0")
+	if got := f.p.compositeSettings["empty"].Slots[0].SensorUID; got != "" {
+		t.Fatalf("empty slot UID %q, want it empty", got)
 	}
+	f.rec.take()
+
+	f.p.am.SetAction(readingAction, "r", &actionSettings{SensorUID: localUID, ReadingID: 1, IsValid: true})
+	f.p.setTileSource(readingAction, "r", "remote0")
+	settings, err := f.p.am.getSettings("r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.SensorUID != remoteUID || settings.ReadingID != 1 {
+		t.Fatalf("reading tile %q reading %d, want %q reading 1", settings.SensorUID, settings.ReadingID, remoteUID)
+	}
+	f.expect("reading tile moved to remote0", "setSettings")
 }

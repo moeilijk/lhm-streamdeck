@@ -1,3 +1,5 @@
+//go:build !coreonly
+
 package streamdeckplugin
 
 import (
@@ -88,10 +90,10 @@ func newConvFixture(t *testing.T) *convFixture {
 	}
 	rec := newSDRecorder(t)
 	f.p = &Plugin{
-		globalSettings: globalSettings{
+		globalSettings: globalSettings{productGlobalSettings: productGlobalSettings{
 			SourceProfiles:         profiles,
 			DefaultSourceProfileID: "default",
-		},
+		}},
 		am:                newActionManager(time.Second),
 		sd:                rec.sd,
 		graphs:            map[string]*graph.Graph{},

@@ -9,8 +9,9 @@ const {
   pass, fail, summary, sleep,
   waitForDeckBridge, connectPI, waitForMessage, sendToPlugin,
   createSlot, deleteSlot, sdpi, getSlotSettings,
-  mockReset, readGlobalSettings, ensureMockSourceProfile,
+  readGlobalSettings,
 } = require('./helpers');
+const { prepareSource, mockReset } = require('./product');
 const PRODUCT = require("../../scripts/product-env");
 
 const SETTINGS_ACTION = PRODUCT.action("settings");
@@ -20,11 +21,14 @@ const KEY_TILE = 9;
 const SENSOR = '/mockcpu/0';
 
 // Wait for a sendToPropertyInspector message containing sourceProfiles
-function waitForStatus(ws, timeoutMs = 8000) {
+// Waits for the status that shows what the test just asked for. The plugin
+// sends a status after every change, and one more when Stream Deck hands back
+// settings the plugin stored, so a test names the state it waits for.
+function waitForStatus(ws, shows = () => true, timeoutMs = 8000) {
   return waitForMessage(ws, msg => {
     if (msg.event !== 'sendToPropertyInspector') return undefined;
     const pl = msg.payload || {};
-    if (Array.isArray(pl.sourceProfiles)) return pl;
+    if (Array.isArray(pl.sourceProfiles) && shows(pl)) return pl;
   }, timeoutMs);
 }
 
@@ -42,7 +46,7 @@ async function run() {
   const settingsCtx = await createSlot(piPort, KEY_SETTINGS, SETTINGS_ACTION);
   await sleep(800);
 
-  await ensureMockSourceProfile(wsPort, settingsCtx);
+  await prepareSource(wsPort, settingsCtx);
   await sleep(1500);
 
   const { ws, payload: initPayload } = await connectPI(wsPort, settingsCtx, SETTINGS_ACTION);
@@ -50,7 +54,7 @@ async function run() {
   // settings; remove those first, so they do not pile up.
   let initialProfiles = initPayload.sourceProfiles || [];
   for (const stale of initialProfiles.filter(p => p.name === 'Test Profile' || p.name === 'New Source')) {
-    const goneP = waitForStatus(ws);
+    const goneP = waitForStatus(ws, pl => !pl.sourceProfiles.some(p => p.id === stale.id));
     sendToPlugin(ws, settingsCtx, SETTINGS_ACTION, { deleteSourceProfile: stale.id });
     initialProfiles = (await goneP).sourceProfiles;
   }
@@ -61,7 +65,7 @@ async function run() {
   // ── TEST 1: Add source profile ───────────────────────────────────────────────
   console.log('\n[test 1] add source profile');
 
-  const addResultP = waitForStatus(ws);
+  const addResultP = waitForStatus(ws, pl => pl.sourceProfiles.length === initialProfiles.length + 1);
   sendToPlugin(ws, settingsCtx, SETTINGS_ACTION, { addSourceProfile: true });
   const addResult = await addResultP;
 
@@ -74,6 +78,12 @@ async function run() {
   const newProfile = addResult.sourceProfiles.find(p => !initialProfiles.find(e => e.id === p.id));
   if (!newProfile) { ws.close(); throw new Error('new profile not found in response'); }
 
+  if (addResult.selectedSourceProfileId === newProfile.id) {
+    pass('test 1c — the settings tile shows the profile it added');
+  } else {
+    fail(`test 1c — the settings tile shows ${addResult.selectedSourceProfileId}, expected the added profile ${newProfile.id}`);
+  }
+
   if (newProfile.name === 'New Source') {
     pass(`test 1b — new profile default name: ${newProfile.name}`);
   } else {
@@ -83,7 +93,7 @@ async function run() {
   // ── TEST 2: Update profile host/port ─────────────────────────────────────────
   console.log('\n[test 2] update profile host/port');
 
-  const updateResultP = waitForStatus(ws);
+  const updateResultP = waitForStatus(ws, pl => pl.sourceProfiles.some(p => p.id === newProfile.id && p.name === 'Test Profile'));
   sendToPlugin(ws, settingsCtx, SETTINGS_ACTION, {
     setSourceProfile: { id: newProfile.id, name: 'Test Profile', host: '192.168.1.99', port: 8090 }
   });
@@ -99,7 +109,7 @@ async function run() {
   // ── TEST 3: Set profile as default ───────────────────────────────────────────
   console.log('\n[test 3] set profile as default');
 
-  const setDefaultP = waitForStatus(ws);
+  const setDefaultP = waitForStatus(ws, pl => pl.defaultSourceProfileId === newProfile.id);
   sendToPlugin(ws, settingsCtx, SETTINGS_ACTION, { setDefaultSourceProfile: newProfile.id });
   const setDefaultResult = await setDefaultP;
 
@@ -119,7 +129,7 @@ async function run() {
   }
 
   // Restore original default
-  const restoreP = waitForStatus(ws);
+  const restoreP = waitForStatus(ws, pl => pl.defaultSourceProfileId === initialDefault);
   sendToPlugin(ws, settingsCtx, SETTINGS_ACTION, { setDefaultSourceProfile: initialDefault });
   await restoreP;
   await sleep(300);
@@ -195,14 +205,14 @@ async function run() {
     console.log('\n[test 7] a tile on a profile that becomes the default');
     sendToPlugin(tws, tileCtx, READING_ACTION, { setTileSource: newProfile.id });
     await sleep(1000);
-    const becomeDefaultP = waitForStatus(ws);
+    const becomeDefaultP = waitForStatus(ws, pl => pl.defaultSourceProfileId === newProfile.id);
     sendToPlugin(ws, settingsCtx, SETTINGS_ACTION, { setDefaultSourceProfile: newProfile.id });
     await becomeDefaultP;
     await sleep(1000);
     ts = getSlotSettings(tileCtx) || {};
     if (ts.sensorUid === SENSOR) pass('test 7 — the tile is stored on Default once its profile is the default');
     else fail(`test 7 — sensorUid ${ts.sensorUid}, expected ${SENSOR}`);
-    const backP = waitForStatus(ws);
+    const backP = waitForStatus(ws, pl => pl.defaultSourceProfileId === initialDefault);
     sendToPlugin(ws, settingsCtx, SETTINGS_ACTION, { setDefaultSourceProfile: initialDefault });
     await backP;
     await sleep(300);
@@ -213,7 +223,7 @@ async function run() {
   // ── TEST 4: Delete profile ────────────────────────────────────────────────────
   console.log('\n[test 4] delete profile');
 
-  const deleteResultP = waitForStatus(ws);
+  const deleteResultP = waitForStatus(ws, pl => !pl.sourceProfiles.some(p => p.id === newProfile.id));
   sendToPlugin(ws, settingsCtx, SETTINGS_ACTION, { deleteSourceProfile: newProfile.id });
   const deleteResult = await deleteResultP;
 
@@ -222,6 +232,12 @@ async function run() {
     pass('test 4a — profile removed from list');
   } else {
     fail(`test 4a — profile still present after delete`);
+  }
+
+  if (deleteResult.selectedSourceProfileId === deleteResult.defaultSourceProfileId) {
+    pass('test 4c — the settings tile is back on the default profile');
+  } else {
+    fail(`test 4c — the settings tile shows ${deleteResult.selectedSourceProfileId}, expected the default ${deleteResult.defaultSourceProfileId}`);
   }
 
   if (deleteResult.sourceProfiles.length === initialProfiles.length) {

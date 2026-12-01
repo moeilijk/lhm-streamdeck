@@ -21,13 +21,11 @@ import (
 // a partial object never erases the rest, and that every write by the plugin
 // carries the complete settings, Derived presets included.
 
+// productGlobalSettingsJSON holds what the product stores in the global
+// settings, and assertProductSettingsComplete checks it came through: see the
+// product's own test file.
 const fullGlobalSettings = `{
- "pollInterval": 2000,
- "sourceProfiles": [
-  {"id":"default","name":"This PC","host":"127.0.0.1","port":8085},
-  {"id":"source_1","name":"PC 2","host":"192.168.1.20","port":8085}
- ],
- "defaultSourceProfileId": "default",
+ "pollInterval": 2000,` + productGlobalSettingsJSON + `
  "favoriteReadings": [{"id":"f1","sensorUid":"source_1::/gpu-nvidia/0","sensorName":"GPU","readingId":"3","readingLabel":"GPU Core","readingUnit":"°C"}],
  "globalThresholds": [{"id":"g1","name":"Hot","enabled":true,"operator":">","value":80}],
  "derivedPresets": [{"name":"old","formula":"sum","slotCount":2,"slots":[]}]
@@ -169,12 +167,7 @@ func receiveGlobalSettings(p *Plugin, raw string) {
 
 func assertCompleteSettings(t *testing.T, gs globalSettings, wantPresets string) {
 	t.Helper()
-	if len(gs.SourceProfiles) != 2 || gs.SourceProfiles[1].Host != "192.168.1.20" {
-		t.Errorf("source profiles = %+v, want both profiles", gs.SourceProfiles)
-	}
-	if gs.DefaultSourceProfileID != "default" {
-		t.Errorf("default profile = %q, want default", gs.DefaultSourceProfileID)
-	}
+	assertProductSettingsComplete(t, gs)
 	if len(gs.FavoriteReadings) != 1 || gs.FavoriteReadings[0].ID != "f1" {
 		t.Errorf("favorites = %+v, want f1", gs.FavoriteReadings)
 	}

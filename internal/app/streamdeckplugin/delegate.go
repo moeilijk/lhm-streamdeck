@@ -2,7 +2,6 @@ package streamdeckplugin
 
 import (
 	"encoding/json"
-	"fmt"
 	"image/color"
 	"log"
 	"strconv"
@@ -51,10 +50,15 @@ func isSettingsPayload(m map[string]*json.RawMessage) bool {
 	if m == nil {
 		return false
 	}
-	for _, k := range []string{"settingsConnected", "setPollInterval", "setLhmEndpoint", "updateTileAppearance",
-		"addSourceProfile", "deleteSourceProfile", "setSourceProfile", "setDefaultSourceProfile",
-		"setSelectedSourceProfile", "requestSettingsStatus",
+	for _, k := range []string{"settingsConnected", "setPollInterval", "updateTileAppearance",
+		"requestSettingsStatus",
 		"addGlobalThreshold", "deleteGlobalThreshold", "updateGlobalThreshold"} {
+		if _, ok := m[k]; ok {
+			return true
+		}
+	}
+	// The messages of the product's part of the Settings inspector.
+	for _, k := range productSettingsKeys {
 		if _, ok := m[k]; ok {
 			return true
 		}
@@ -62,39 +66,27 @@ func isSettingsPayload(m map[string]*json.RawMessage) bool {
 	return false
 }
 
-func (p *Plugin) sendSettingsStatus(action, context string, includeProfiles bool) {
+// sendSettingsStatus sends the Settings inspector the poll rate and whether
+// the sensor source has data. The product adds its own fields to the payload
+// and judges the connection: with full it sends everything the inspector
+// shows, without it only what a periodic refresh needs.
+func (p *Plugin) sendSettingsStatus(action, context string, full bool) {
 	p.mu.RLock()
 	currentRate := p.globalSettings.PollInterval
-	profiles := make([]lhmSourceProfile, len(p.globalSettings.SourceProfiles))
-	copy(profiles, p.globalSettings.SourceProfiles)
-	defaultProfileID := p.globalSettings.DefaultSourceProfileID
-	var selectedProfileID string
-	if ts := p.settingsContexts[context]; ts != nil {
-		selectedProfileID = ts.SelectedSourceProfileID
-	}
 	p.mu.RUnlock()
 
 	if currentRate <= 0 {
 		currentRate = int(p.am.GetInterval().Milliseconds())
 	}
-	if selectedProfileID == "" {
-		selectedProfileID = defaultProfileID
-	}
-
-	status := "Disconnected"
-	if p.profileConnected(selectedProfileID, defaultProfileID) {
-		status = "Connected"
-	}
 
 	statusPayload := map[string]interface{}{
-		"connectionStatus": status,
-		"currentRate":      currentRate,
+		"currentRate": currentRate,
 	}
-	if includeProfiles {
-		statusPayload["sourceProfiles"] = profiles
-		statusPayload["defaultSourceProfileId"] = defaultProfileID
-		statusPayload["selectedSourceProfileId"] = selectedProfileID
+	status := "Disconnected"
+	if p.productSettingsStatus(context, statusPayload, full) {
+		status = "Connected"
 	}
+	statusPayload["connectionStatus"] = status
 	if err := p.sd.SendToPropertyInspector(action, context, statusPayload); err != nil {
 		log.Printf("SendToPropertyInspector settings status failed: %v\n", err)
 	}
@@ -110,9 +102,8 @@ func (p *Plugin) OnConnected(c *websocket.Conn) {
 
 // OnWillAppear event
 func (p *Plugin) OnWillAppear(event *streamdeck.EvWillAppear) {
-	// A tile that names the default profile by id reads the primary source
-	// (default_profile_lhm.go).
-	defer p.followDefaultProfile()
+	// Tile settings can have changed: the product looks at them again.
+	defer p.productSettingsChanged()
 
 	if event.Action == clockAction {
 		p.setClockSettings(event.Context, event.Payload.Settings)
@@ -432,10 +423,10 @@ func (p *Plugin) OnKeyDown(event *streamdeck.EvKeyDown) {
 	p.refreshAction(event.Action, event.Context)
 }
 
-// OnApplicationDidLaunch event (unused for LHM bridge)
+// OnApplicationDidLaunch event (unused)
 func (p *Plugin) OnApplicationDidLaunch(event *streamdeck.EvApplication) {}
 
-// OnApplicationDidTerminate event (unused for LHM bridge)
+// OnApplicationDidTerminate event (unused)
 func (p *Plugin) OnApplicationDidTerminate(event *streamdeck.EvApplication) {}
 
 // OnTitleParametersDidChange event
@@ -628,9 +619,8 @@ func (p *Plugin) OnSendToPlugin(event *streamdeck.EvSendToPlugin) {
 	if event.Action == clockAction {
 		return
 	}
-	// A tile that names the default profile by id reads the primary source
-	// (default_profile_lhm.go).
-	defer p.followDefaultProfile()
+	// Tile settings can have changed: the product looks at them again.
+	defer p.productSettingsChanged()
 
 	var payload map[string]*json.RawMessage
 	err := json.Unmarshal(*event.Payload, &payload)
@@ -684,129 +674,8 @@ func (p *Plugin) OnSendToPlugin(event *streamdeck.EvSendToPlugin) {
 			return
 		}
 
-		// Check for setSelectedSourceProfile (which profile this settings tile monitors)
-		if raw, ok := payload["setSelectedSourceProfile"]; ok {
-			var profileID string
-			if err := json.Unmarshal(*raw, &profileID); err == nil {
-				p.mu.Lock()
-				if ts := p.settingsContexts[targetContext]; ts != nil {
-					ts.SelectedSourceProfileID = profileID
-					if err2 := p.sd.SetSettings(targetContext, ts); err2 != nil {
-						log.Printf("setSelectedSourceProfile SetSettings: %v\n", err2)
-					}
-				}
-				p.mu.Unlock()
-				p.sendSettingsStatus(settingsAction, targetContext, true)
-			}
-			return
-		}
-
-		// Check for addSourceProfile
-		if _, ok := payload["addSourceProfile"]; ok {
-			p.mu.Lock()
-			id := fmt.Sprintf("source_%d", time.Now().UnixNano())
-			newProfile := lhmSourceProfile{ID: id, Name: "New Source", Host: "127.0.0.1", Port: 8085}
-			p.globalSettings.SourceProfiles = append(p.globalSettings.SourceProfiles, newProfile)
-			gs := p.globalSettings
-			p.mu.Unlock()
-			if err := p.sd.SetGlobalSettings(gs); err != nil {
-				log.Printf("addSourceProfile SetGlobalSettings: %v\n", err)
-			}
-			p.sendSettingsStatus(settingsAction, targetContext, true)
-			return
-		}
-
-		// Check for deleteSourceProfile
-		if raw, ok := payload["deleteSourceProfile"]; ok {
-			var profileID string
-			if err := json.Unmarshal(*raw, &profileID); err == nil {
-				p.mu.Lock()
-				profiles := p.globalSettings.SourceProfiles
-				for i, sp := range profiles {
-					if sp.ID == profileID && sp.ID != p.globalSettings.DefaultSourceProfileID {
-						p.globalSettings.SourceProfiles = append(profiles[:i], profiles[i+1:]...)
-						break
-					}
-				}
-				gs := p.globalSettings
-				p.mu.Unlock()
-				// Stop the bridge of the deleted profile. Tiles that still name
-				// it read 127.0.0.1:8085 from now on, as before.
-				if b, ok := p.backend.(*profileBackend); ok {
-					b.forget(profileID)
-				}
-				p.invalidateSourceCache()
-				if err := p.sd.SetGlobalSettings(gs); err != nil {
-					log.Printf("deleteSourceProfile SetGlobalSettings: %v\n", err)
-				}
-				p.sendSettingsStatus(settingsAction, targetContext, true)
-			}
-			return
-		}
-
-		// Check for setSourceProfile (update name/host/port of a profile)
-		if raw, ok := payload["setSourceProfile"]; ok {
-			var sp lhmSourceProfile
-			if err := json.Unmarshal(*raw, &sp); err == nil {
-				p.mu.Lock()
-				changed := false
-				for i := range p.globalSettings.SourceProfiles {
-					if p.globalSettings.SourceProfiles[i].ID == sp.ID {
-						old := p.globalSettings.SourceProfiles[i]
-						p.globalSettings.SourceProfiles[i].Name = sp.Name
-						p.globalSettings.SourceProfiles[i].Host = sp.Host
-						p.globalSettings.SourceProfiles[i].Port = sp.Port
-						changed = old.Host != sp.Host || old.Port != sp.Port
-						break
-					}
-				}
-				gs := p.globalSettings
-				p.mu.Unlock()
-				if err := p.sd.SetGlobalSettings(gs); err != nil {
-					log.Printf("setSourceProfile SetGlobalSettings: %v\n", err)
-				}
-				if changed {
-					p.invalidateSourceCache()
-					if err := p.backend.Start(); err != nil {
-						log.Printf("setSourceProfile backend Start: %v\n", err)
-					}
-				}
-				p.sendSettingsStatus(settingsAction, targetContext, true)
-			}
-			return
-		}
-
-		// Check for setDefaultSourceProfile
-		if raw, ok := payload["setDefaultSourceProfile"]; ok {
-			var profileID string
-			if err := json.Unmarshal(*raw, &profileID); err == nil {
-				p.mu.Lock()
-				for _, sp := range p.globalSettings.SourceProfiles {
-					if sp.ID == profileID {
-						p.globalSettings.DefaultSourceProfileID = profileID
-						break
-					}
-				}
-				gs := p.globalSettings
-				p.mu.Unlock()
-				if err := p.sd.SetGlobalSettings(gs); err != nil {
-					log.Printf("setDefaultSourceProfile SetGlobalSettings: %v\n", err)
-				}
-				p.invalidateSourceCache()
-				p.sendSettingsStatus(settingsAction, targetContext, true)
-			}
-			return
-		}
-
-		// Check for setLhmEndpoint
-		if raw, ok := payload["setLhmEndpoint"]; ok {
-			var ep struct {
-				Host string `json:"host"`
-				Port int    `json:"port"`
-			}
-			if err := json.Unmarshal(*raw, &ep); err == nil {
-				p.setLhmEndpoint(ep.Host, ep.Port)
-			}
+		// The messages of the product's part of the Settings inspector.
+		if p.handleProductSettingsMessage(targetContext, payload) {
 			return
 		}
 
@@ -1170,9 +1039,8 @@ func (p *Plugin) OnSendToPlugin(event *streamdeck.EvSendToPlugin) {
 
 // OnDidReceiveSettings handles action settings updates persisted by Stream Deck.
 func (p *Plugin) OnDidReceiveSettings(event *streamdeck.EvDidReceiveSettings) {
-	// A tile that names the default profile by id reads the primary source
-	// (default_profile_lhm.go).
-	defer p.followDefaultProfile()
+	// Tile settings can have changed: the product looks at them again.
+	defer p.productSettingsChanged()
 
 	if event.Action == clockAction {
 		p.setClockSettings(event.Context, event.Payload.Settings)
@@ -1261,11 +1129,11 @@ func (p *Plugin) OnDidReceiveGlobalSettings(event *streamdeck.EvDidReceiveGlobal
 
 	// Merge instead of replace: a partial object (from a Property Inspector of
 	// an older version, which wrote only the field it changed) must not wipe
-	// the source profiles, favorites, thresholds or presets.
+	// the favorites, thresholds, presets or what the product stores.
 	p.mu.RLock()
 	current := p.globalSettings
 	p.mu.RUnlock()
-	raw, favoritesConverted := convertStoredFavorites(*event.Payload.Settings)
+	raw, converted := convertStoredGlobalSettings(*event.Payload.Settings)
 	gs, incomplete, err := mergeGlobalSettings(current, raw)
 	if err != nil {
 		log.Printf("OnDidReceiveGlobalSettings: %v\n", err)
@@ -1284,17 +1152,16 @@ func (p *Plugin) OnDidReceiveGlobalSettings(event *streamdeck.EvDidReceiveGlobal
 
 	p.mu.Lock()
 	intervalChanged := gs.PollInterval != p.globalSettings.PollInterval
-
 	p.globalSettings = gs
-	migrated := p.migrateSourceProfiles()
+	productChanged := productGlobalSettingsLoaded(&p.globalSettings.productGlobalSettings, &p.globalSettings.productLegacyGlobalSettings)
 	if intervalChanged {
 		p.pollTimeCacheTTL = pollTimeCacheTTLForInterval(time.Duration(gs.PollInterval) * time.Millisecond)
 	}
 	p.mu.Unlock()
 	p.invalidateSourceCache()
-	p.followDefaultProfile()
+	p.productSettingsChanged()
 
-	if migrated || incomplete || favoritesConverted {
+	if productChanged || incomplete || converted {
 		p.mu.RLock()
 		persist := p.globalSettings
 		p.mu.RUnlock()

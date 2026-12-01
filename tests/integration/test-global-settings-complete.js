@@ -12,8 +12,9 @@ const {
   pass, fail, summary, sleep,
   waitForDeckBridge, connectPI, sendToPlugin,
   createSlot, deleteSlot,
-  mockReset, readGlobalSettings, ensureMockSourceProfile,
+  readGlobalSettings,
 } = require('./helpers');
+const { prepareSource, mockReset } = require('./product');
 const PRODUCT = require("../../scripts/product-env");
 
 const SETTINGS_ACTION = PRODUCT.action("settings");
@@ -48,7 +49,7 @@ async function run() {
   const settingsCtx = await createSlot(piPort, KEY_SETTINGS, SETTINGS_ACTION);
   const derivedCtx = await createSlot(piPort, KEY_DERIVED, DERIVED_ACTION);
   await sleep(800);
-  await ensureMockSourceProfile(wsPort, settingsCtx);
+  await prepareSource(wsPort, settingsCtx);
   await sleep(1000);
 
   const { ws: wsD } = await connectPI(wsPort, derivedCtx, DERIVED_ACTION);

@@ -11,9 +11,9 @@ const {
   pass, fail, summary, sleep,
   waitForDeckBridge, connectPI, waitForMessage, sendToPlugin, sdpi,
   createSlot, deleteSlot,
-  mockSet, mockReset,
-  getTileSettings, readGlobalSettings, ensureMockSourceProfile,
+  getTileSettings, readGlobalSettings,
 } = require('./helpers');
+const { prepareSource, mockSet, mockReset } = require('./product');
 const PRODUCT = require("../../scripts/product-env");
 
 const SETTINGS_ACTION  = PRODUCT.action("settings");
@@ -163,7 +163,7 @@ async function run() {
   await sleep(1000); // let plugin process WillAppear events
 
   // Point plugin to mock sensor server
-  await ensureMockSourceProfile(wsPort, settingsCtx);
+  await prepareSource(wsPort, settingsCtx);
   await sleep(1500); // let plugin reconnect to mock source
 
   // Configure tiles with specific sensors/readings
