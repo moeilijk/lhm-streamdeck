@@ -4,40 +4,53 @@ package streamdeckplugin
 
 import "encoding/json"
 
-// What the core asks the product. hwinfo-streamdeck defines the same names
-// in its own product files, and the core calls nothing else of a product.
+// lhmProduct is Libre Hardware Monitor as the core knows it: the Product of
+// this plugin. hwinfo-streamdeck has its own.
+type lhmProduct struct{}
 
-// newSourceBackend makes the backend that serves the sensor sources.
-func newSourceBackend(p *Plugin) sourceBackend {
-	return newProfileBackend(p)
+func builtProduct() Product { return lhmProduct{} }
+
+func (lhmProduct) Info() ProductInfo {
+	return ProductInfo{
+		ID:           productID,
+		Name:         productName,
+		Short:        productShort,
+		Bin:          productBin,
+		GlobalKeys:   productGlobalKeys,
+		TileKeys:     productTileKeys,
+		SettingsKeys: productSettingsKeys,
+	}
 }
 
-// convertStoredGlobalSettings converts global settings stored in an older
-// format. It returns the input unchanged, and false, when there is nothing to
-// convert.
-func convertStoredGlobalSettings(raw json.RawMessage) (json.RawMessage, bool) {
+func (lhmProduct) NewSourceBackend(p *Plugin) sourceBackend { return newProfileBackend(p) }
+
+func (lhmProduct) ConvertStoredSources(raw *json.RawMessage) (*json.RawMessage, bool) {
+	return convertStoredSources(raw)
+}
+
+func (lhmProduct) ConvertStoredGlobalSettings(raw json.RawMessage) (json.RawMessage, bool) {
 	return convertStoredFavorites(raw)
 }
 
-// productGlobalSettingsLoaded runs right after the core took over the global
-// settings Stream Deck handed it, and gets the product's part of them to
-// edit. It reports whether it changed anything, so the core stores them.
-func productGlobalSettingsLoaded(s *productGlobalSettings, legacy *productLegacyGlobalSettings) bool {
-	return migrateSourceProfiles(s, legacy)
+func (lhmProduct) GlobalSettingsLoaded(data productData) (productData, bool) {
+	s := lhmGlobal(data)
+	if !migrateSourceProfiles(&s) {
+		return data, false
+	}
+	return lhmGlobalData(s), true
 }
 
-// productSettingsChanged runs whenever tile settings or global settings can
-// have changed. A tile that names the default profile by id reads the primary
-// source (default_profile_lhm.go).
-func (p *Plugin) productSettingsChanged() {
-	p.followDefaultProfile()
+// SettingsChanged: a tile that names the default profile by id reads the
+// primary source (default_profile_lhm.go).
+func (lhmProduct) SettingsChanged(p *Plugin) { p.followDefaultProfile() }
+
+func (lhmProduct) HandleSettingsMessage(p *Plugin, context string, payload map[string]*json.RawMessage) bool {
+	return p.handleProductSettingsMessage(context, payload)
 }
 
-// productSettingsStatus adds the product's fields to the status the Settings
-// inspector of a settings tile gets, and reports whether the source that tile
-// monitors has data. With full it adds the source profiles; a periodic
-// refresh leaves them out.
-func (p *Plugin) productSettingsStatus(context string, payload map[string]interface{}, full bool) bool {
+// SettingsStatus: with full it adds the source profiles; a periodic refresh
+// leaves them out.
+func (lhmProduct) SettingsStatus(p *Plugin, context string, payload map[string]interface{}, full bool) bool {
 	profiles, defaultProfileID := p.sourceProfiles()
 	selectedProfileID := p.selectedProfile(context)
 	if selectedProfileID == "" {
@@ -49,4 +62,10 @@ func (p *Plugin) productSettingsStatus(context string, payload map[string]interf
 		payload["selectedSourceProfileId"] = selectedProfileID
 	}
 	return p.profileConnected(selectedProfileID, defaultProfileID)
+}
+
+func (lhmProduct) ResetSupported() bool { return true }
+
+func (lhmProduct) ResetMinMax(p *Plugin, sensorUID string, readingID int32) error {
+	return p.resetSourceMinMax(sensorUID, readingID)
 }

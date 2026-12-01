@@ -15,11 +15,6 @@ import (
 // endpoint, and lhm-companion answers the same request. The plugin sends it
 // to the endpoint of the source profile in the tile's sensor UID.
 
-// sourceResetSupported reports whether the sensor source can reset MIN/MAX.
-func (p *Plugin) sourceResetSupported() bool {
-	return true
-}
-
 // resetSourceMinMax resets the MIN/MAX of one reading at the sensor source.
 func (p *Plugin) resetSourceMinMax(sensorUID string, readingID int32) error {
 	sourceID, sensorID := hwsensorsservice.SplitSensorUID(sensorUID)

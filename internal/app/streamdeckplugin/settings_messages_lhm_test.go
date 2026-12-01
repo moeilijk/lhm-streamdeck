@@ -13,11 +13,11 @@ import (
 func settingsMessage(t *testing.T, p *Plugin, key, value string) map[string]interface{} {
 	t.Helper()
 	raw := json.RawMessage(value)
-	if !p.handleProductSettingsMessage("settings", map[string]*json.RawMessage{key: &raw}) {
+	if !product.HandleSettingsMessage(p, "settings", map[string]*json.RawMessage{key: &raw}) {
 		t.Fatalf("%s is not handled as a message of the product", key)
 	}
 	status := map[string]interface{}{}
-	p.productSettingsStatus("settings", status, true)
+	product.SettingsStatus(p, "settings", status, true)
 	return status
 }
 

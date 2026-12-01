@@ -2,9 +2,17 @@
 
 package streamdeckplugin
 
-// The settings Libre Hardware Monitor adds to those of the core. Both structs
-// are embedded, so their fields are stored on the same level of the JSON
-// object as the core's.
+// The settings Libre Hardware Monitor adds to those of the core. The core
+// stores the keys named here on the same level of the JSON object as its
+// own, and hands them to the product as it got them (profiles_lhm.go).
+
+// productGlobalKeys are the keys of the product in the global settings, in
+// the order they are written.
+var productGlobalKeys = []string{"sourceProfiles", "defaultSourceProfileId", "lhmHost", "lhmPort"}
+
+// productTileKeys are the keys of the product in the settings of a Settings
+// tile.
+var productTileKeys = []string{"selectedSourceProfileId"}
 
 // lhmSourceProfile represents a named Libre Hardware Monitor endpoint.
 type lhmSourceProfile struct {
@@ -14,20 +22,17 @@ type lhmSourceProfile struct {
 	Port int    `json:"port"`
 }
 
-// productGlobalSettings is the product's part of the global settings.
-type productGlobalSettings struct {
+// lhmGlobalSettings is the product's part of the global settings. LhmHost
+// and LhmPort are from before the source profiles: kept for migration only,
+// and dropped after it.
+type lhmGlobalSettings struct {
 	SourceProfiles         []lhmSourceProfile `json:"sourceProfiles,omitempty"`         // named LHM source profiles
 	DefaultSourceProfileID string             `json:"defaultSourceProfileId,omitempty"` // ID of the default source profile
+	LhmHost                string             `json:"lhmHost,omitempty"`
+	LhmPort                int                `json:"lhmPort,omitempty"`
 }
 
-// productLegacyGlobalSettings are the fields from before the source profiles:
-// kept for migration only, omitempty so they are dropped after migration.
-type productLegacyGlobalSettings struct {
-	LhmHost string `json:"lhmHost,omitempty"`
-	LhmPort int    `json:"lhmPort,omitempty"`
-}
-
-// productSettingsTileSettings is the product's part of a settings tile.
-type productSettingsTileSettings struct {
+// lhmTileSettings is the product's part of a settings tile.
+type lhmTileSettings struct {
 	SelectedSourceProfileID string `json:"selectedSourceProfileId,omitempty"` // which source profile this tile monitors
 }

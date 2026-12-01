@@ -90,10 +90,10 @@ func newConvFixture(t *testing.T) *convFixture {
 	}
 	rec := newSDRecorder(t)
 	f.p = &Plugin{
-		globalSettings: globalSettings{productGlobalSettings: productGlobalSettings{
+		globalSettings: globalSettings{Product: lhmGlobalData(lhmGlobalSettings{
 			SourceProfiles:         profiles,
 			DefaultSourceProfileID: "default",
-		}},
+		})},
 		am:                newActionManager(time.Second),
 		sd:                rec.sd,
 		graphs:            map[string]*graph.Graph{},
@@ -157,9 +157,7 @@ func (f *convFixture) nextPoll() {
 }
 
 func (f *convFixture) setDefault(id string) {
-	f.p.mu.Lock()
-	f.p.globalSettings.DefaultSourceProfileID = id
-	f.p.mu.Unlock()
+	f.p.changeSourceProfiles(func(s *lhmGlobalSettings) { s.DefaultSourceProfileID = id })
 	f.p.invalidateSourceCache()
 }
 

@@ -33,7 +33,7 @@ func (p *Plugin) handleProductSettingsMessage(targetContext string, payload map[
 	// Check for addSourceProfile
 	if _, ok := payload["addSourceProfile"]; ok {
 		id := fmt.Sprintf("source_%d", time.Now().UnixNano())
-		gs := p.changeSourceProfiles(func(s *productGlobalSettings) {
+		gs := p.changeSourceProfiles(func(s *lhmGlobalSettings) {
 			names := make([]string, len(s.SourceProfiles))
 			for i, sp := range s.SourceProfiles {
 				names[i] = sp.Name
@@ -53,7 +53,7 @@ func (p *Plugin) handleProductSettingsMessage(targetContext string, payload map[
 	if raw, ok := payload["deleteSourceProfile"]; ok {
 		var profileID string
 		if err := json.Unmarshal(*raw, &profileID); err == nil {
-			gs := p.changeSourceProfiles(func(s *productGlobalSettings) {
+			gs := p.changeSourceProfiles(func(s *lhmGlobalSettings) {
 				profiles := s.SourceProfiles
 				for i, sp := range profiles {
 					if sp.ID == profileID && sp.ID != s.DefaultSourceProfileID {
@@ -71,7 +71,7 @@ func (p *Plugin) handleProductSettingsMessage(targetContext string, payload map[
 			p.storeGlobalSettings(gs, "deleteSourceProfile")
 			// A Settings tile that showed the deleted profile shows the
 			// default again, and its inspector follows.
-			p.deselectProfile(profileID, gs.SourceProfiles)
+			p.deselectProfile(profileID, lhmGlobal(gs.Product).SourceProfiles)
 			p.sendSettingsStatus(settingsAction, targetContext, true)
 		}
 		return true
@@ -82,7 +82,7 @@ func (p *Plugin) handleProductSettingsMessage(targetContext string, payload map[
 		var sp lhmSourceProfile
 		if err := json.Unmarshal(*raw, &sp); err == nil {
 			changed := false
-			gs := p.changeSourceProfiles(func(s *productGlobalSettings) {
+			gs := p.changeSourceProfiles(func(s *lhmGlobalSettings) {
 				for i := range s.SourceProfiles {
 					if s.SourceProfiles[i].ID == sp.ID {
 						old := s.SourceProfiles[i]
@@ -107,7 +107,7 @@ func (p *Plugin) handleProductSettingsMessage(targetContext string, payload map[
 	if raw, ok := payload["setDefaultSourceProfile"]; ok {
 		var profileID string
 		if err := json.Unmarshal(*raw, &profileID); err == nil {
-			gs := p.changeSourceProfiles(func(s *productGlobalSettings) {
+			gs := p.changeSourceProfiles(func(s *lhmGlobalSettings) {
 				for _, sp := range s.SourceProfiles {
 					if sp.ID == profileID {
 						s.DefaultSourceProfileID = profileID

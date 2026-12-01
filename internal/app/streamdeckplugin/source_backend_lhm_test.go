@@ -63,13 +63,13 @@ func (s stubSensor) SourceID() string { return "" }
 func newBackendPlugin(t *testing.T) (*Plugin, *profileBackend, map[string]*profileHW) {
 	t.Helper()
 	p := &Plugin{
-		globalSettings: globalSettings{productGlobalSettings: productGlobalSettings{
+		globalSettings: globalSettings{Product: lhmGlobalData(lhmGlobalSettings{
 			SourceProfiles: []lhmSourceProfile{
 				{ID: "default", Name: "This PC", Host: "127.0.0.1", Port: 8085},
 				{ID: "pc2", Name: "PC 2", Host: "192.168.1.20", Port: 8085},
 			},
 			DefaultSourceProfileID: "default",
-		}},
+		})},
 		am:                newActionManager(2 * time.Second),
 		compositeSettings: map[string]*compositeActionSettings{},
 		derivedSettings:   map[string]*derivedActionSettings{},
@@ -80,7 +80,7 @@ func newBackendPlugin(t *testing.T) (*Plugin, *profileBackend, map[string]*profi
 		"default": {name: "This PC", pollTime: 100},
 		"pc2":     {name: "PC 2", pollTime: 200},
 	}
-	for _, prof := range p.globalSettings.SourceProfiles {
+	for _, prof := range lhmGlobal(p.globalSettings.Product).SourceProfiles {
 		b.runtimes[prof.ID] = &sourceRuntime{profile: prof, hw: hws[prof.ID]}
 	}
 	p.backend = b
@@ -130,7 +130,7 @@ func TestProfileBackendSources(t *testing.T) {
 // choose and hide the source rows.
 func TestProfileBackendOneProfileIsOneSource(t *testing.T) {
 	p, b, _ := newBackendPlugin(t)
-	p.globalSettings.SourceProfiles = p.globalSettings.SourceProfiles[:1]
+	p.changeSourceProfiles(func(s *lhmGlobalSettings) { s.SourceProfiles = s.SourceProfiles[:1] })
 
 	sources, err := b.Sources(time.Second)
 	if err != nil {
@@ -171,7 +171,7 @@ func TestProfileBackendPollsOnlySourcesInUse(t *testing.T) {
 // After the default changes, the primary source is the new default.
 func TestProfileBackendPrimaryFollowsTheDefault(t *testing.T) {
 	p, b, hws := newBackendPlugin(t)
-	p.globalSettings.DefaultSourceProfileID = "pc2"
+	p.changeSourceProfiles(func(s *lhmGlobalSettings) { s.DefaultSourceProfileID = "pc2" })
 
 	sources, _ := b.Sources(time.Second)
 	if sources[0].PollTime() != 200 {
@@ -291,7 +291,7 @@ func TestProfileBackendListsRemovedProfilesOfTiles(t *testing.T) {
 // watchdog starts a new one on the new endpoint.
 func TestProfileBackendReconcilesTheEndpoint(t *testing.T) {
 	p, b, _ := newBackendPlugin(t)
-	p.globalSettings.SourceProfiles[1].Host = "172.18.175.238"
+	p.changeSourceProfiles(func(s *lhmGlobalSettings) { s.SourceProfiles[1].Host = "172.18.175.238" })
 
 	rt := b.runtime("pc2")
 	rt.mu.RLock()

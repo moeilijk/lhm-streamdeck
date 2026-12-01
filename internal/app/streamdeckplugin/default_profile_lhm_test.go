@@ -104,7 +104,7 @@ func TestFollowDefaultProfileAfterTheDefaultChanges(t *testing.T) {
 		t.Fatalf("tile on pc2 is %q while default is the default", s.SensorUID)
 	}
 
-	p.globalSettings.DefaultSourceProfileID = "pc2"
+	p.changeSourceProfiles(func(s *lhmGlobalSettings) { s.DefaultSourceProfileID = "pc2" })
 	p.followDefaultProfile()
 	if s, _ := p.am.getSettings("on-pc2"); s.SensorUID != "/cpu" {
 		t.Fatalf("tile on pc2 is %q after pc2 became the default, want /cpu", s.SensorUID)

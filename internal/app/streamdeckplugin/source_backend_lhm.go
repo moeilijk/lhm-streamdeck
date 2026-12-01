@@ -616,15 +616,15 @@ func (p *Plugin) referencedSourceIDs() map[string]bool {
 // migrateSourceProfiles synthesises a Default profile from legacy LhmHost/LhmPort
 // when SourceProfiles is empty.
 // Returns true if migration happened and global settings should be persisted.
-func migrateSourceProfiles(s *productGlobalSettings, legacy *productLegacyGlobalSettings) bool {
+func migrateSourceProfiles(s *lhmGlobalSettings) bool {
 	if len(s.SourceProfiles) > 0 {
 		return false
 	}
-	host := legacy.LhmHost
+	host := s.LhmHost
 	if host == "" {
 		host = "127.0.0.1"
 	}
-	port := legacy.LhmPort
+	port := s.LhmPort
 	if port <= 0 || port > 65535 {
 		port = 8085
 	}
@@ -633,8 +633,8 @@ func migrateSourceProfiles(s *productGlobalSettings, legacy *productLegacyGlobal
 	}
 	s.DefaultSourceProfileID = "default"
 	// Drop legacy fields after migration
-	legacy.LhmHost = ""
-	legacy.LhmPort = 0
+	s.LhmHost = ""
+	s.LhmPort = 0
 	// Favorites from before source profiles have plain sensor UIDs, which
 	// read the primary source: the profile made here.
 	return true
@@ -652,7 +652,7 @@ func (p *Plugin) setLhmEndpoint(host string, port int) {
 
 	defaultID := ""
 	changed := false
-	gs := p.changeSourceProfiles(func(s *productGlobalSettings) {
+	gs := p.changeSourceProfiles(func(s *lhmGlobalSettings) {
 		defaultID = s.DefaultSourceProfileID
 		for i := range s.SourceProfiles {
 			sp := &s.SourceProfiles[i]

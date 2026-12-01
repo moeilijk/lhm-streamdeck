@@ -15,10 +15,11 @@ const productGlobalSettingsJSON = `
 
 func assertProductSettingsComplete(t *testing.T, gs globalSettings) {
 	t.Helper()
-	if len(gs.SourceProfiles) != 2 || gs.SourceProfiles[1].Host != "192.168.1.20" {
-		t.Errorf("source profiles = %+v, want both profiles", gs.SourceProfiles)
+	lhm := lhmGlobal(gs.Product)
+	if len(lhm.SourceProfiles) != 2 || lhm.SourceProfiles[1].Host != "192.168.1.20" {
+		t.Errorf("source profiles = %+v, want both profiles", lhm.SourceProfiles)
 	}
-	if gs.DefaultSourceProfileID != "default" {
-		t.Errorf("default profile = %q, want default", gs.DefaultSourceProfileID)
+	if lhm.DefaultSourceProfileID != "default" {
+		t.Errorf("default profile = %q, want default", lhm.DefaultSourceProfileID)
 	}
 }
