@@ -1,6 +1,4 @@
-//go:build !coreonly
-
-package streamdeckplugin
+package product
 
 import (
 	"encoding/json"
@@ -10,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
 	hwsensorsservice "github.com/moeilijk/lhm-streamdeck/pkg/service"
+	"github.com/moeilijk/lhm-streamdeck/pkg/streamdeck/sdtest"
 )
 
 // profileHW is the bridge of one source profile in these tests.
@@ -47,7 +47,7 @@ func (h *profileHW) ReadingsForSensorID(id string) ([]hwsensorsservice.Reading, 
 	h.mu.Lock()
 	h.asked = append(h.asked, id)
 	h.mu.Unlock()
-	return []hwsensorsservice.Reading{stubReading{id: 1, typ: "Load", label: h.name, unit: "%"}}, nil
+	return []hwsensorsservice.Reading{lhmReading{id: 1, typ: "Load", label: h.name, unit: "%"}}, nil
 }
 
 func (h *profileHW) Sources() ([]hwsensorsservice.Source, error) { return nil, nil }
@@ -58,33 +58,74 @@ func (s stubSensor) ID() string       { return s.id }
 func (s stubSensor) Name() string     { return s.name }
 func (s stubSensor) SourceID() string { return "" }
 
-// newBackendPlugin has the profiles "default" (the default) and "pc2", both
-// with a running bridge.
-func newBackendPlugin(t *testing.T) (*Plugin, *profileBackend, map[string]*profileHW) {
+// lhmReading is a reading a bridge of these tests returns.
+type lhmReading struct {
+	id    int32
+	typ   string
+	label string
+	unit  string
+}
+
+func (r lhmReading) ID() int32                { return r.id }
+func (r lhmReading) TypeI() int32             { return 0 }
+func (r lhmReading) Type() string             { return r.typ }
+func (r lhmReading) Label() string            { return r.label }
+func (r lhmReading) Unit() string             { return r.unit }
+func (r lhmReading) Value() float64           { return 0 }
+func (r lhmReading) ValueNormalized() float64 { return 0 }
+func (r lhmReading) ValueMin() float64        { return 0 }
+func (r lhmReading) ValueMax() float64        { return 0 }
+func (r lhmReading) ValueAvg() float64        { return 0 }
+
+// newProfilesDeck returns a deck whose global settings hold profiles, with
+// defaultID as the default, and the recorder of what it sends.
+func newProfilesDeck(t *testing.T, interval time.Duration, profiles []lhmSourceProfile, defaultID string) (*core.TestDeck, *sdtest.Recorder) {
 	t.Helper()
-	p := &Plugin{
-		globalSettings: globalSettings{Product: lhmGlobalData(lhmGlobalSettings{
-			SourceProfiles: []lhmSourceProfile{
-				{ID: "default", Name: "This PC", Host: "127.0.0.1", Port: 8085},
-				{ID: "pc2", Name: "PC 2", Host: "192.168.1.20", Port: 8085},
-			},
-			DefaultSourceProfileID: "default",
-		})},
-		am:                newActionManager(2 * time.Second),
-		compositeSettings: map[string]*compositeActionSettings{},
-		derivedSettings:   map[string]*derivedActionSettings{},
-		dialSettings:      map[string]*dialActionSettings{},
+	stored, err := json.Marshal(lhmGlobalSettings{SourceProfiles: profiles, DefaultSourceProfileID: defaultID})
+	if err != nil {
+		t.Fatal(err)
 	}
-	b := newProfileBackend(p)
+	rec := sdtest.NewRecorder(t)
+	d, err := core.NewTestDeck(rec.SD(), interval, string(stored))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d, rec
+}
+
+// showTile puts a tile on the deck from its stored settings.
+func showTile(t *testing.T, d *core.TestDeck, kind core.TileKind, context, stored string) {
+	t.Helper()
+	if _, err := d.ShowTile(kind, context, stored); err != nil {
+		t.Fatalf("stored settings of %s: %v", context, err)
+	}
+}
+
+// newBackendDeck has the profiles "default" (the default) and "pc2", both
+// with a running bridge.
+func newBackendDeck(t *testing.T) (*core.TestDeck, *profileBackend, map[string]*profileHW, *sdtest.Recorder) {
+	t.Helper()
+	profiles := []lhmSourceProfile{
+		{ID: "default", Name: "This PC", Host: "127.0.0.1", Port: 8085},
+		{ID: "pc2", Name: "PC 2", Host: "192.168.1.20", Port: 8085},
+	}
+	d, rec := newProfilesDeck(t, 2*time.Second, profiles, "default")
+	b := newProfileBackend(d.Plugin())
 	hws := map[string]*profileHW{
 		"default": {name: "This PC", pollTime: 100},
 		"pc2":     {name: "PC 2", pollTime: 200},
 	}
-	for _, prof := range lhmGlobal(p.globalSettings.Product).SourceProfiles {
+	for _, prof := range profiles {
 		b.runtimes[prof.ID] = &sourceRuntime{profile: prof, hw: hws[prof.ID]}
 	}
-	p.backend = b
-	return p, b, hws
+	d.SetBackend(b)
+	return d, b, hws, rec
+}
+
+func newBackendPlugin(t *testing.T) (*core.TestDeck, *profileBackend, map[string]*profileHW) {
+	t.Helper()
+	d, b, hws, _ := newBackendDeck(t)
+	return d, b, hws
 }
 
 func sourceSummary(sources []hwsensorsservice.Source) string {
@@ -96,18 +137,17 @@ func sourceSummary(sources []hwsensorsservice.Source) string {
 }
 
 // useSource puts a tile on the deck that reads uid.
-func useSource(p *Plugin, uid string) {
-	raw := json.RawMessage(`{"slotCount":2,"slots":[{"sensorUid":"` + uid + `"}]}`)
-	cs, _ := decodeCompositeSettings(&raw)
-	p.compositeSettings["uses-"+uid] = &cs
+func useSource(t *testing.T, d *core.TestDeck, uid string) {
+	t.Helper()
+	showTile(t, d, core.CompositeTile, "uses-"+uid, `{"slotCount":2,"slots":[{"sensorUid":"`+uid+`"}]}`)
 }
 
 // The primary source comes first and is the default profile, which is not
 // listed a second time under its own id; every other profile is listed under
 // its id, and the poll period is the plugin interval.
 func TestProfileBackendSources(t *testing.T) {
-	p, b, _ := newBackendPlugin(t)
-	useSource(p, "pc2::/cpu")
+	d, b, _ := newBackendPlugin(t)
+	useSource(t, d, "pc2::/cpu")
 
 	sources, err := b.Sources(time.Second)
 	if err != nil {
@@ -129,8 +169,8 @@ func TestProfileBackendSources(t *testing.T) {
 // With one profile there is one source, so the inspectors have nothing to
 // choose and hide the source rows.
 func TestProfileBackendOneProfileIsOneSource(t *testing.T) {
-	p, b, _ := newBackendPlugin(t)
-	p.changeSourceProfiles(func(s *lhmGlobalSettings) { s.SourceProfiles = s.SourceProfiles[:1] })
+	d, b, _ := newBackendPlugin(t)
+	changeSourceProfiles(d.Plugin(), func(s *lhmGlobalSettings) { s.SourceProfiles = s.SourceProfiles[:1] })
 
 	sources, err := b.Sources(time.Second)
 	if err != nil {
@@ -170,8 +210,8 @@ func TestProfileBackendPollsOnlySourcesInUse(t *testing.T) {
 
 // After the default changes, the primary source is the new default.
 func TestProfileBackendPrimaryFollowsTheDefault(t *testing.T) {
-	p, b, hws := newBackendPlugin(t)
-	p.changeSourceProfiles(func(s *lhmGlobalSettings) { s.DefaultSourceProfileID = "pc2" })
+	d, b, hws := newBackendPlugin(t)
+	changeSourceProfiles(d.Plugin(), func(s *lhmGlobalSettings) { s.DefaultSourceProfileID = "pc2" })
 
 	sources, _ := b.Sources(time.Second)
 	if sources[0].PollTime() != 200 {
@@ -222,7 +262,7 @@ func TestProfileBackendSensors(t *testing.T) {
 // One profile that does not answer leaves out its own sensors and does not
 // hold up the others beyond the timeout.
 func TestProfileBackendDeadProfileDoesNotDelayTheOthers(t *testing.T) {
-	_, b, hws := newBackendPlugin(t)
+	d, b, hws := newBackendPlugin(t)
 	hws["pc2"].delay = 3 * time.Second
 
 	start := time.Now()
@@ -244,7 +284,7 @@ func TestProfileBackendDeadProfileDoesNotDelayTheOthers(t *testing.T) {
 
 	// pc2 in use: a later Sources waits for it no longer than
 	// sourcePollWait, however long pc2 takes to answer.
-	useSource(b.p, "pc2::/cpu")
+	useSource(t, d, "pc2::/cpu")
 	b.Sources(5 * time.Second)
 	start = time.Now()
 	sources, err := b.Sources(5 * time.Second)
@@ -273,10 +313,8 @@ func TestProfileBackendWithoutBridges(t *testing.T) {
 // A tile that names a removed profile makes the backend list that source,
 // served from 127.0.0.1:8085.
 func TestProfileBackendListsRemovedProfilesOfTiles(t *testing.T) {
-	p, b, _ := newBackendPlugin(t)
-	raw := json.RawMessage(`{"slotCount":2,"slots":[{"sensorUid":"gone::/cpu"},{"sensorUid":"/gpu"}]}`)
-	cs, _ := decodeCompositeSettings(&raw)
-	p.compositeSettings["c"] = &cs
+	d, b, _ := newBackendPlugin(t)
+	showTile(t, d, core.CompositeTile, "c", `{"slotCount":2,"slots":[{"sensorUid":"gone::/cpu"},{"sensorUid":"/gpu"}]}`)
 
 	sources, _ := b.Sources(time.Second)
 	if got := sourceSummary(sources); got != "=Default, pc2=PC 2, gone="+removedProfileName {
@@ -290,8 +328,8 @@ func TestProfileBackendListsRemovedProfilesOfTiles(t *testing.T) {
 // A runtime whose profile endpoint changed drops its bridge, so the
 // watchdog starts a new one on the new endpoint.
 func TestProfileBackendReconcilesTheEndpoint(t *testing.T) {
-	p, b, _ := newBackendPlugin(t)
-	p.changeSourceProfiles(func(s *lhmGlobalSettings) { s.SourceProfiles[1].Host = "172.18.175.238" })
+	d, b, _ := newBackendPlugin(t)
+	changeSourceProfiles(d.Plugin(), func(s *lhmGlobalSettings) { s.SourceProfiles[1].Host = "172.18.175.238" })
 
 	rt := b.runtime("pc2")
 	rt.mu.RLock()

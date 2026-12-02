@@ -1,11 +1,8 @@
-//go:build !coreonly
-
-package streamdeckplugin
+package product
 
 import (
 	"encoding/json"
 	"fmt"
-	"image/color"
 	"sort"
 	"strings"
 	"sync"
@@ -13,9 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/moeilijk/lhm-streamdeck/pkg/graph"
+	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
 	hwsensorsservice "github.com/moeilijk/lhm-streamdeck/pkg/service"
-	"github.com/moeilijk/lhm-streamdeck/pkg/streamdeck"
 )
 
 // These tests pin down, for every kind of stored lhm setting, which reading a
@@ -66,14 +62,16 @@ func (h *convHW) ReadingsForSensorID(id string) ([]hwsensorsservice.Reading, err
 	h.f.reads = append(h.f.reads, h.endpoint+" "+id)
 	h.f.mu.Unlock()
 	return []hwsensorsservice.Reading{
-		stubReading{id: 1, typ: "Load", label: "One", unit: "%"},
-		stubReading{id: 2, typ: "Load", label: "Two", unit: "%"},
+		lhmReading{id: 1, typ: "Load", label: "One", unit: "%"},
+		lhmReading{id: 2, typ: "Load", label: "Two", unit: "%"},
 	}, nil
 }
 
 type convFixture struct {
 	t     *testing.T
-	p     *Plugin
+	d     *core.TestDeck
+	p     *core.Plugin
+	b     *profileBackend
 	mu    sync.Mutex
 	reads []string
 }
@@ -88,35 +86,13 @@ func newConvFixture(t *testing.T) *convFixture {
 		{ID: "p", Name: "PC P", Host: "192.168.1.20", Port: 8085},
 		{ID: "q", Name: "PC Q", Host: "192.168.1.30", Port: 8086},
 	}
-	rec := newSDRecorder(t)
-	f.p = &Plugin{
-		globalSettings: globalSettings{Product: lhmGlobalData(lhmGlobalSettings{
-			SourceProfiles:         profiles,
-			DefaultSourceProfileID: "default",
-		})},
-		am:                newActionManager(time.Second),
-		sd:                rec.sd,
-		graphs:            map[string]*graph.Graph{},
-		lastPollTime:      map[string]uint64{},
-		lastRenderTime:    map[string]time.Time{},
-		smoothedValues:    map[string]float64{},
-		divisorCache:      map[string]divisorCacheEntry{},
-		thresholdDirty:    map[string]bool{},
-		thresholdStates:   map[string]map[string]*thresholdRuntimeState{},
-		thresholdSnoozes:  map[string]*thresholdSnoozeState{},
-		compositeSettings: map[string]*compositeActionSettings{},
-		compositeStates:   map[string]*compositeState{},
-		derivedSettings:   map[string]*derivedActionSettings{},
-		derivedStates:     map[string]*derivedState{},
-		dialSettings:      map[string]*dialActionSettings{},
-		dialStates:        map[string]*dialState{},
-		placeholderImage:  []byte("png"),
-	}
-	b := newProfileBackend(f.p)
+	f.d, _ = newProfilesDeck(t, time.Second, profiles, "default")
+	f.p = f.d.Plugin()
+	f.b = newProfileBackend(f.p)
 	for _, prof := range profiles {
-		b.runtimes[prof.ID] = &sourceRuntime{profile: prof, hw: &convHW{endpoint: profileEndpoint(prof), f: f}}
+		f.b.runtimes[prof.ID] = &sourceRuntime{profile: prof, hw: &convHW{endpoint: profileEndpoint(prof), f: f}}
 	}
-	f.p.backend = b
+	f.d.SetBackend(f.b)
 	return f
 }
 
@@ -149,82 +125,53 @@ func (f *convFixture) expect(step, want string) {
 // list, as a new ticker cycle finds them, so a tile renders again instead of
 // skipping an unchanged poll.
 func (f *convFixture) nextPoll() {
-	b := f.p.backend.(*profileBackend)
-	for _, rt := range b.allRuntimes() {
+	for _, rt := range f.b.allRuntimes() {
 		rt.resetPoll()
 	}
-	f.p.invalidateSourceCache()
+	f.d.InvalidateSources()
 }
 
 func (f *convFixture) setDefault(id string) {
-	f.p.changeSourceProfiles(func(s *lhmGlobalSettings) { s.DefaultSourceProfileID = id })
-	f.p.invalidateSourceCache()
+	changeSourceProfiles(f.p, func(s *lhmGlobalSettings) { s.DefaultSourceProfileID = id })
+	f.d.InvalidateSources()
 }
 
 // The stored settings below are written as Stream Deck stores them, so the
 // conversion can later be fed the same json.
 
+// show puts a tile on the deck and draws it once, after the default profile
+// was followed as willAppear does.
+func (f *convFixture) show(kind core.TileKind, ctx, stored string) {
+	f.t.Helper()
+	showTile(f.t, f.d, kind, ctx, stored)
+	followDefaultProfile(f.p)
+	f.render(ctx)
+}
+
+// render draws a tile on a new poll of every source.
+func (f *convFixture) render(ctx string) {
+	f.nextPoll()
+	f.d.Render(ctx)
+}
+
 func (f *convFixture) readingTile(ctx, stored string) {
 	f.t.Helper()
-	raw := json.RawMessage(stored)
-	s, _, err := decodeActionSettings(&raw)
-	if err != nil {
-		f.t.Fatalf("reading tile json: %v", err)
-	}
-	f.p.am.SetAction(readingAction, ctx, &s)
-	f.p.followDefaultProfile() // as OnWillAppear does
-	s, _ = f.p.am.getSettings(ctx)
-	black := &color.RGBA{0, 0, 0, 255}
-	f.p.graphs[ctx] = graph.NewGraph(tileWidth, tileHeight, 0, 100, black, black, black)
-	f.nextPoll()
-	f.p.updateTiles(&actionData{action: readingAction, context: ctx, settings: &s})
+	f.show(core.ReadingTile, ctx, stored)
 }
 
 func (f *convFixture) compositeTile(ctx, stored string) {
 	f.t.Helper()
-	raw := json.RawMessage(stored)
-	s, err := decodeCompositeSettings(&raw)
-	if err != nil {
-		f.t.Fatalf("composite json: %v", err)
-	}
-	f.p.compositeSettings[ctx] = &s
-	f.p.compositeStates[ctx] = &compositeState{graphs: initCompositeGraphs(&s)}
-	f.p.followDefaultProfile() // as OnWillAppear does
-	f.nextPoll()
-	f.p.updateCompositeTile(ctx)
+	f.show(core.CompositeTile, ctx, stored)
 }
 
-func (f *convFixture) derivedTile(ctx, stored string) *derivedActionSettings {
+func (f *convFixture) derivedTile(ctx, stored string) {
 	f.t.Helper()
-	raw := json.RawMessage(stored)
-	s, err := decodeDerivedSettings(&raw)
-	if err != nil {
-		f.t.Fatalf("derived json: %v", err)
-	}
-	f.p.derivedSettings[ctx] = &s
-	f.p.derivedStates[ctx] = &derivedState{graph: initDerivedGraph(&s)}
-	f.p.followDefaultProfile() // as OnWillAppear does
-	f.nextPoll()
-	f.p.updateDerivedTile(ctx)
-	return &s
+	f.show(core.DerivedTile, ctx, stored)
 }
 
 func (f *convFixture) dialPages(ctx, stored string) {
 	f.t.Helper()
-	raw := json.RawMessage(stored)
-	s, err := decodeDialSettings(&raw)
-	if err != nil {
-		f.t.Fatalf("dial json: %v", err)
-	}
-	f.p.mu.Lock()
-	f.p.dialSettings[ctx] = &s
-	f.p.mu.Unlock()
-	f.p.followDefaultProfile() // as the dial's willAppear does
-	state := initDialState(&s)
-	f.nextPoll()
-	for i := range s.Pages {
-		f.p.updateDialPage(ctx, &s, state, i, true, time.Now())
-	}
+	f.show(core.DialTile, ctx, stored)
 }
 
 func readingJSON(profile, uid string) string {
@@ -253,25 +200,23 @@ func TestConversionBaselineReadingTile(t *testing.T) {
 	f.setDefault("q")
 	f.readingTile("bare", readingJSON("", "/x"))
 	f.expect("no profile, default is now q", endpointQ+" /x")
-	stored, _ := f.p.am.getSettings("on-default")
-	if stored.SensorUID != "/x" {
-		t.Fatalf("tile on the default profile is stored as %q, want /x", stored.SensorUID)
+	if got := f.d.SensorUIDs("on-default")[0]; got != "/x" {
+		t.Fatalf("tile on the default profile is stored as %q, want /x", got)
 	}
-	f.nextPoll()
-	f.p.updateTiles(&actionData{action: readingAction, context: "on-default", settings: &stored})
+	f.render("on-default")
 	f.expect("profile default by id, default is now q", endpointQ+" /x")
 
 	// A tile that was on q before q became the default is on "Default" now.
 	f.readingTile("on-q", `{"sensorUid":"q::/x","readingId":"1","isValid":true,"min":0,"max":100}`)
 	f.expect("on q, the default", endpointQ+" /x")
-	if stored, _ := f.p.am.getSettings("on-q"); stored.SensorUID != "/x" {
-		t.Fatalf("tile on q, now the default, is stored as %q, want /x", stored.SensorUID)
+	if got := f.d.SensorUIDs("on-q")[0]; got != "/x" {
+		t.Fatalf("tile on q, now the default, is stored as %q, want /x", got)
 	}
 	// The former default is a profile like any other.
 	f.readingTile("on-old-default", `{"sensorUid":"default::/x","readingId":"1","isValid":true,"min":0,"max":100}`)
 	f.expect("on the former default", endpointDefault+" /x")
-	if stored, _ := f.p.am.getSettings("on-old-default"); stored.SensorUID != "default::/x" {
-		t.Fatalf("tile on the former default is stored as %q, want default::/x", stored.SensorUID)
+	if got := f.d.SensorUIDs("on-old-default")[0]; got != "default::/x" {
+		t.Fatalf("tile on the former default is stored as %q, want default::/x", got)
 	}
 }
 
@@ -327,32 +272,24 @@ func TestConversionBaselineFavorites(t *testing.T) {
 	if !converted {
 		t.Fatalf("stored favorites were not converted")
 	}
-	var gs globalSettings
-	if err := json.Unmarshal(raw, &gs); err != nil {
+	if err := f.d.LoadFavorites(raw); err != nil {
 		t.Fatalf("converted favorites: %v", err)
 	}
 	var favs []string
-	for _, fav := range gs.FavoriteReadings {
+	for _, fav := range f.d.Favorites() {
 		favs = append(favs, fav.ID+" "+fav.SensorUID)
 	}
 	if got := strings.Join(favs, ", "); got != "p::/p-sensor|1 p::/p-sensor, q::/q-sensor|2 q::/q-sensor" {
 		t.Fatalf("converted favorites %q", got)
 	}
-	f.p.mu.Lock()
-	f.p.globalSettings.FavoriteReadings = gs.FavoriteReadings
-	f.p.mu.Unlock()
 
 	f.readingTile("r", readingJSON("p", "/x"))
 	f.take()
-	if err := f.p.handleApplyFavorite(
-		&streamdeck.EvSendToPlugin{Action: readingAction, Context: "r"},
-		&evSdpiCollection{Value: "p::/p-sensor|1"}); err != nil {
+	if err := f.d.ApplyFavorite("r", "p::/p-sensor|1"); err != nil {
 		t.Fatalf("apply favorite of p: %v", err)
 	}
 	f.take()
-	settings, _ := f.p.am.getSettings("r")
-	f.nextPoll()
-	f.p.updateTiles(&actionData{action: readingAction, context: "r", settings: &settings})
+	f.render("r")
 	f.expect("reading tile on p with the favorite of p", endpointP+" /p-sensor")
 
 	f.derivedTile("der", `{"sourceProfileId":"p","slotCount":2,"formula":"sum","min":0,"max":100,"slots":[
@@ -360,12 +297,9 @@ func TestConversionBaselineFavorites(t *testing.T) {
 		{"sensorUid":"/y","readingId":"1","isValid":true}]}`)
 	f.expect("derived slot stored with the favorite of q before the conversion", endpointP+" /q-sensor, "+endpointP+" /y")
 
-	f.p.handleDerivedSlotApplyFavorite(
-		&streamdeck.EvSendToPlugin{Action: derivedAction, Context: "der"},
-		&evSdpiCollection{Value: "q::/q-sensor|2"}, 0)
+	f.d.ApplyFavoriteToSlot("der", "q::/q-sensor|2", 0)
 	f.take()
-	f.nextPoll()
-	f.p.updateDerivedTile("der")
+	f.render("der")
 	f.expect("derived on p with the favorite of q chosen now", endpointP+" /y, "+endpointQ+" /q-sensor")
 }
 
@@ -378,7 +312,7 @@ func TestConversionBaselineDeletedProfile(t *testing.T) {
 	f.readingTile("gone", readingJSON("removed", "/x"))
 	f.expect("deleted profile, its bridge is not up yet", "")
 
-	b := f.p.backend.(*profileBackend)
+	b := f.b
 	b.mu.RLock()
 	rt := b.runtimes["removed"]
 	b.mu.RUnlock()

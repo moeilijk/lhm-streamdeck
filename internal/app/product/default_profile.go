@@ -1,8 +1,7 @@
-//go:build !coreonly
-
-package streamdeckplugin
+package product
 
 import (
+	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
 	hwsensorsservice "github.com/moeilijk/lhm-streamdeck/pkg/service"
 )
 
@@ -28,22 +27,22 @@ func onDefaultProfile(uid, profile string) (string, bool) {
 // followDefaultProfile gives every tile on the deck that names the default
 // profile by id the plain UID, and the favorites likewise. It runs whenever
 // tile settings or the default profile can have changed.
-func (p *Plugin) followDefaultProfile() {
-	profile := p.defaultProfileID()
+func followDefaultProfile(p *core.Plugin) {
+	profile := defaultProfileID(p)
 	if profile == "" {
 		return
 	}
-	p.rewriteSensorUIDs(func(uid string) (string, bool) {
+	p.RewriteSensorUIDs(func(uid string) (string, bool) {
 		return onDefaultProfile(uid, profile)
 	})
 }
 
 // profileConnected reports whether a profile's source has data. The default
 // profile is the primary source.
-func (p *Plugin) profileConnected(profileID, defaultProfileID string) bool {
+func profileConnected(p *core.Plugin, profileID, defaultProfileID string) bool {
 	sourceID := profileID
 	if profileID == defaultProfileID {
 		sourceID = hwsensorsservice.LocalSourceID
 	}
-	return p.sourceHasData(sourceID)
+	return p.SourceHasData(sourceID)
 }

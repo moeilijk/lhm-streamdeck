@@ -1,10 +1,9 @@
-//go:build !coreonly
-
-package streamdeckplugin
+package product
 
 import (
 	"fmt"
 
+	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
 	lhmplugin "github.com/moeilijk/lhm-streamdeck/internal/lhm/plugin"
 	hwsensorsservice "github.com/moeilijk/lhm-streamdeck/pkg/service"
 )
@@ -16,9 +15,9 @@ import (
 // to the endpoint of the source profile in the tile's sensor UID.
 
 // resetSourceMinMax resets the MIN/MAX of one reading at the sensor source.
-func (p *Plugin) resetSourceMinMax(sensorUID string, readingID int32) error {
+func resetSourceMinMax(p *core.Plugin, sensorUID string, readingID int32) error {
 	sourceID, sensorID := hwsensorsservice.SplitSensorUID(sensorUID)
-	profile, ok := p.sourceProfile(sourceID)
+	profile, ok := sourceProfile(p, sourceID)
 	if !ok {
 		return fmt.Errorf("source profile %q not found", sourceID)
 	}
@@ -27,8 +26,8 @@ func (p *Plugin) resetSourceMinMax(sensorUID string, readingID int32) error {
 
 // sourceProfile returns the profile that serves a source: the default
 // profile for the primary source.
-func (p *Plugin) sourceProfile(sourceID string) (lhmSourceProfile, bool) {
-	profiles, defaultID := p.sourceProfiles()
+func sourceProfile(p *core.Plugin, sourceID string) (lhmSourceProfile, bool) {
+	profiles, defaultID := sourceProfiles(p)
 	id := sourceID
 	if id == hwsensorsservice.LocalSourceID {
 		id = defaultID

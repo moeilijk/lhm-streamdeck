@@ -1,6 +1,6 @@
-//go:build linux && !coreonly
+//go:build linux
 
-package streamdeckplugin
+package product
 
 import "testing"
 

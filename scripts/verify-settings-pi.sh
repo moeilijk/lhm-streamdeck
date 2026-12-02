@@ -103,6 +103,7 @@ if [ -f /proc/sys/fs/binfmt_misc/WSLInterop ] || [ -f /proc/sys/fs/binfmt_misc/W
   GOOS=windows GOARCH=amd64 GOCACHE=/tmp/go-build go test \
     "./cmd/${PRODUCT_BIN}_streamdeck_plugin" \
     ./internal/app/streamdeckplugin \
+    ./internal/app/product \
     ./pkg/streamdeck \
     "./internal/$PRODUCT_BIN/plugin" \
     "./cmd/$PRODUCT_BIN-bridge"
@@ -111,6 +112,7 @@ else
   GOCACHE=/tmp/go-build go test \
     "./cmd/${PRODUCT_BIN}_streamdeck_plugin" \
     ./internal/app/streamdeckplugin \
+    ./internal/app/product \
     ./pkg/streamdeck \
     "./internal/$PRODUCT_BIN/plugin" \
     "./cmd/$PRODUCT_BIN-bridge"

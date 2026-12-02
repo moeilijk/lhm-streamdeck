@@ -1,10 +1,10 @@
-//go:build !coreonly
-
-package streamdeckplugin
+package product
 
 import (
 	"encoding/json"
 	"testing"
+
+	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
 )
 
 // convertJSON runs the conversion on a stored settings object and returns
@@ -110,9 +110,9 @@ func TestConvertStoredFavorites(t *testing.T) {
 // A converted reading tile reports itself as migrated, so OnWillAppear
 // writes it back and the inspector sees the new format.
 func TestDecodeActionSettingsReportsTheConversion(t *testing.T) {
-	raw := json.RawMessage(`{"sourceProfileId":"p","sensorUid":"/x","readingId":"1"}`)
-	s, migrated, err := decodeActionSettings(&raw)
-	if err != nil || !migrated || s.SensorUID != "p::/x" {
-		t.Fatalf("decode: %+v migrated %v err %v", s, migrated, err)
+	d, _, _ := newBackendPlugin(t)
+	converted, err := d.ShowTile(core.ReadingTile, "tile", `{"sourceProfileId":"p","sensorUid":"/x","readingId":"1"}`)
+	if got := d.SensorUIDs("tile"); err != nil || !converted || len(got) != 1 || got[0] != "p::/x" {
+		t.Fatalf("decode: %v converted %v err %v", got, converted, err)
 	}
 }

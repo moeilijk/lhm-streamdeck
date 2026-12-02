@@ -1,11 +1,11 @@
-//go:build !coreonly
-
-package streamdeckplugin
+package product
 
 import (
 	"encoding/json"
 	"fmt"
 	"time"
+
+	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
 )
 
 // The product's part of the Settings inspector: the source profiles.
@@ -19,13 +19,13 @@ var productSettingsKeys = []string{
 
 // handleProductSettingsMessage handles one message of the Settings inspector
 // and reports whether it was one of the product's.
-func (p *Plugin) handleProductSettingsMessage(targetContext string, payload map[string]*json.RawMessage) bool {
+func handleProductSettingsMessage(p *core.Plugin, targetContext string, payload map[string]*json.RawMessage) bool {
 	// Check for setSelectedSourceProfile (which profile this settings tile monitors)
 	if raw, ok := payload["setSelectedSourceProfile"]; ok {
 		var profileID string
 		if err := json.Unmarshal(*raw, &profileID); err == nil {
-			p.selectProfile(targetContext, profileID)
-			p.sendSettingsStatus(settingsAction, targetContext, true)
+			selectProfile(p, targetContext, profileID)
+			p.RefreshSettingsInspector(targetContext)
 		}
 		return true
 	}
@@ -33,19 +33,19 @@ func (p *Plugin) handleProductSettingsMessage(targetContext string, payload map[
 	// Check for addSourceProfile
 	if _, ok := payload["addSourceProfile"]; ok {
 		id := fmt.Sprintf("source_%d", time.Now().UnixNano())
-		gs := p.changeSourceProfiles(func(s *lhmGlobalSettings) {
+		gs := changeSourceProfiles(p, func(s *lhmGlobalSettings) {
 			names := make([]string, len(s.SourceProfiles))
 			for i, sp := range s.SourceProfiles {
 				names[i] = sp.Name
 			}
-			newProfile := lhmSourceProfile{ID: id, Name: uniqueName("New Source", names), Host: "127.0.0.1", Port: 8085}
+			newProfile := lhmSourceProfile{ID: id, Name: core.UniqueName("New Source", names), Host: "127.0.0.1", Port: 8085}
 			s.SourceProfiles = append(s.SourceProfiles, newProfile)
 		})
-		p.storeGlobalSettings(gs, "addSourceProfile")
+		p.StoreGlobalSettings(gs, "addSourceProfile")
 		// The Settings tile that added the profile shows it, so the inspector
 		// opens on the new profile, ready to be named and pointed somewhere.
-		p.selectProfile(targetContext, id)
-		p.sendSettingsStatus(settingsAction, targetContext, true)
+		selectProfile(p, targetContext, id)
+		p.RefreshSettingsInspector(targetContext)
 		return true
 	}
 
@@ -53,7 +53,7 @@ func (p *Plugin) handleProductSettingsMessage(targetContext string, payload map[
 	if raw, ok := payload["deleteSourceProfile"]; ok {
 		var profileID string
 		if err := json.Unmarshal(*raw, &profileID); err == nil {
-			gs := p.changeSourceProfiles(func(s *lhmGlobalSettings) {
+			gs := changeSourceProfiles(p, func(s *lhmGlobalSettings) {
 				profiles := s.SourceProfiles
 				for i, sp := range profiles {
 					if sp.ID == profileID && sp.ID != s.DefaultSourceProfileID {
@@ -64,15 +64,15 @@ func (p *Plugin) handleProductSettingsMessage(targetContext string, payload map[
 			})
 			// Stop the bridge of the deleted profile. Tiles that still name
 			// it read 127.0.0.1:8085 from now on, as before.
-			if b, ok := p.backend.(*profileBackend); ok {
+			if b, ok := p.SourceBackend().(*profileBackend); ok {
 				b.forget(profileID)
 			}
-			p.sourcesChanged(false, "deleteSourceProfile")
-			p.storeGlobalSettings(gs, "deleteSourceProfile")
+			p.SourcesChanged(false, "deleteSourceProfile")
+			p.StoreGlobalSettings(gs, "deleteSourceProfile")
 			// A Settings tile that showed the deleted profile shows the
 			// default again, and its inspector follows.
-			p.deselectProfile(profileID, lhmGlobal(gs.Product).SourceProfiles)
-			p.sendSettingsStatus(settingsAction, targetContext, true)
+			deselectProfile(p, profileID, lhmGlobal(gs.Product).SourceProfiles)
+			p.RefreshSettingsInspector(targetContext)
 		}
 		return true
 	}
@@ -82,7 +82,7 @@ func (p *Plugin) handleProductSettingsMessage(targetContext string, payload map[
 		var sp lhmSourceProfile
 		if err := json.Unmarshal(*raw, &sp); err == nil {
 			changed := false
-			gs := p.changeSourceProfiles(func(s *lhmGlobalSettings) {
+			gs := changeSourceProfiles(p, func(s *lhmGlobalSettings) {
 				for i := range s.SourceProfiles {
 					if s.SourceProfiles[i].ID == sp.ID {
 						old := s.SourceProfiles[i]
@@ -94,11 +94,11 @@ func (p *Plugin) handleProductSettingsMessage(targetContext string, payload map[
 					}
 				}
 			})
-			p.storeGlobalSettings(gs, "setSourceProfile")
+			p.StoreGlobalSettings(gs, "setSourceProfile")
 			if changed {
-				p.sourcesChanged(true, "setSourceProfile")
+				p.SourcesChanged(true, "setSourceProfile")
 			}
-			p.sendSettingsStatus(settingsAction, targetContext, true)
+			p.RefreshSettingsInspector(targetContext)
 		}
 		return true
 	}
@@ -107,7 +107,7 @@ func (p *Plugin) handleProductSettingsMessage(targetContext string, payload map[
 	if raw, ok := payload["setDefaultSourceProfile"]; ok {
 		var profileID string
 		if err := json.Unmarshal(*raw, &profileID); err == nil {
-			gs := p.changeSourceProfiles(func(s *lhmGlobalSettings) {
+			gs := changeSourceProfiles(p, func(s *lhmGlobalSettings) {
 				for _, sp := range s.SourceProfiles {
 					if sp.ID == profileID {
 						s.DefaultSourceProfileID = profileID
@@ -115,9 +115,9 @@ func (p *Plugin) handleProductSettingsMessage(targetContext string, payload map[
 					}
 				}
 			})
-			p.storeGlobalSettings(gs, "setDefaultSourceProfile")
-			p.sourcesChanged(false, "setDefaultSourceProfile")
-			p.sendSettingsStatus(settingsAction, targetContext, true)
+			p.StoreGlobalSettings(gs, "setDefaultSourceProfile")
+			p.SourcesChanged(false, "setDefaultSourceProfile")
+			p.RefreshSettingsInspector(targetContext)
 		}
 		return true
 	}
@@ -129,7 +129,7 @@ func (p *Plugin) handleProductSettingsMessage(targetContext string, payload map[
 			Port int    `json:"port"`
 		}
 		if err := json.Unmarshal(*raw, &ep); err == nil {
-			p.setLhmEndpoint(ep.Host, ep.Port)
+			setLhmEndpoint(p, ep.Host, ep.Port)
 		}
 		return true
 	}

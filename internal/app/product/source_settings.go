@@ -1,12 +1,11 @@
-//go:build !coreonly
-
-package streamdeckplugin
+package product
 
 import (
 	"encoding/json"
 	"strconv"
 	"strings"
 
+	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
 	hwsensorsservice "github.com/moeilijk/lhm-streamdeck/pkg/service"
 )
 
@@ -18,7 +17,7 @@ import (
 //
 //   - no profile:            "/x"     stays "/x" (follows the default profile)
 //   - profile P:             "/x"  -> "P::/x" (stays on P; when P is the default
-//     profile the UID becomes plain again, see default_profile_lhm.go)
+//     profile the UID becomes plain again, see default_profile.go)
 //   - dial page without one: takes the dial's profile, then as above
 //
 // Stream Deck only hands over the settings of tiles that appear, so the old
@@ -113,7 +112,7 @@ func qualifyUIDField(m map[string]json.RawMessage, profile string) bool {
 	if json.Unmarshal(v, &uid) != nil || uid == "" || strings.Contains(uid, "::") {
 		return false
 	}
-	m["sensorUid"] = mustJSON(strconv.Quote(hwsensorsservice.ComposeSensorUID(profile, uid)))
+	m["sensorUid"] = core.MustJSON(strconv.Quote(hwsensorsservice.ComposeSensorUID(profile, uid)))
 	return true
 }
 
@@ -158,7 +157,7 @@ func convertStoredFavorites(raw json.RawMessage) (json.RawMessage, bool) {
 		_ = json.Unmarshal(fav["sensorUid"], &uid)
 		_ = json.Unmarshal(fav["readingId"], &rid)
 		if id, err := strconv.ParseInt(rid, 10, 32); err == nil {
-			fav["id"] = mustJSON(strconv.Quote(favoriteID(uid, int32(id))))
+			fav["id"] = core.MustJSON(strconv.Quote(core.FavoriteID(uid, int32(id))))
 		}
 	}
 	if !changed {

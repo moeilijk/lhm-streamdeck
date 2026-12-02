@@ -1,6 +1,4 @@
-//go:build !coreonly
-
-package streamdeckplugin
+package product
 
 import "testing"
 
@@ -15,9 +13,9 @@ func TestSetTileSourceMovesTheTileBetweenProfiles(t *testing.T) {
 		{"sensorUid":"/y","readingId":"2","isValid":true,"min":0,"max":100}]}`)
 	f.expect("composite before", endpointDefault+" /y, "+endpointP+" /x")
 	f.nextPoll()
-	f.p.setTileSource(compositeAction, "comp", "q")
+	f.d.SetTileSource("comp", "q")
 	f.expect("composite moved to q", endpointQ+" /x, "+endpointQ+" /y")
-	if got := f.p.compositeSettings["comp"].Slots[0].SensorUID; got != "q::/x" {
+	if got := f.d.SensorUIDs("comp")[0]; got != "q::/x" {
 		t.Fatalf("slot UID %q, want q::/x", got)
 	}
 
@@ -26,17 +24,16 @@ func TestSetTileSourceMovesTheTileBetweenProfiles(t *testing.T) {
 		{"sensorUid":"q::/y","readingId":"1","isValid":true}]}`)
 	f.take()
 	f.nextPoll()
-	f.p.setTileSource(derivedAction, "der", "")
+	f.d.SetTileSource("der", "")
 	f.expect("derived moved to the primary source", endpointDefault+" /x, "+endpointDefault+" /y")
-	if got := f.p.derivedSettings["der"].Slots[1].SensorUID; got != "/y" {
+	if got := f.d.SensorUIDs("der")[1]; got != "/y" {
 		t.Fatalf("slot UID %q, want /y", got)
 	}
 
 	f.readingTile("r", readingJSON("", "/x"))
 	f.take()
-	f.p.setTileSource(readingAction, "r", "p")
-	settings, _ := f.p.am.getSettings("r")
-	if settings.SensorUID != "p::/x" {
-		t.Fatalf("reading tile UID %q, want p::/x", settings.SensorUID)
+	f.d.SetTileSource("r", "p")
+	if got := f.d.SensorUIDs("r")[0]; got != "p::/x" {
+		t.Fatalf("reading tile UID %q, want p::/x", got)
 	}
 }

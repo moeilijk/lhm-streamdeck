@@ -58,10 +58,6 @@ verify:
 	$(GOTARGETENV) $(GOBUILD) -o $(SDPLUGINDIR)/lhm.exe ./cmd/lhm_streamdeck_plugin
 	$(GOTARGETENV) $(GOBUILD) -o $(SDPLUGINDIR)/lhm-bridge.exe ./cmd/lhm-bridge
 	$(GOCMD) test $$($(GOCMD) list ./... 2>/dev/null | grep -v 'cmd/lhm_streamdeck_plugin\|cmd/lhm_debugger')
-	# The core without one product file of this plugin: it builds, and its
-	# tests pass on the product in product_coreonly.go (issue #121).
-	$(GOCMD) vet -tags coreonly ./internal/app/streamdeckplugin
-	$(GOCMD) test -tags coreonly ./internal/app/streamdeckplugin
 	bash scripts/verify-settings-pi.sh
 	python3 scripts/test-linux-manifest.py
 	python3 scripts/test-manifest-action-names.py

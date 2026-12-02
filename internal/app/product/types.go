@@ -1,6 +1,4 @@
-//go:build !coreonly
-
-package streamdeckplugin
+package product
 
 // The settings Libre Hardware Monitor adds to those of the core. The core
 // stores the keys named here on the same level of the JSON object as its

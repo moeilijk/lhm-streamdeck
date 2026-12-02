@@ -1,6 +1,4 @@
-//go:build !coreonly
-
-package streamdeckplugin
+package product
 
 import (
 	"fmt"
@@ -13,6 +11,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-plugin"
+	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
 	hwsensorsservice "github.com/moeilijk/lhm-streamdeck/pkg/service"
 )
 
@@ -25,7 +24,7 @@ import (
 // default profile is listed as the primary source only, not under its own
 // id as well: with one profile there is one source and nothing to choose.
 // A UID that names the default profile by id is stored plain
-// (default_profile_lhm.go).
+// (default_profile.go).
 //
 // A tile can still name a profile that was removed. Such a source reads the
 // LHM default endpoint 127.0.0.1:8085, as tiles on a removed profile did
@@ -45,7 +44,7 @@ type sourceRuntime struct {
 	mu      sync.RWMutex
 	c       *plugin.Client
 	hw      hwsensorsservice.HardwareService
-	peg     processExitGroup
+	peg     core.ProcessExitGroup
 
 	// The last poll time asked of the bridge, refreshed in the background so
 	// a source that does not answer never holds up the others. Asking LHM
@@ -71,7 +70,7 @@ func (rt *sourceRuntime) refreshPoll(timeout, wait time.Duration, waitFirst bool
 			hw, err := rt.service()
 			var pt uint64
 			if err == nil {
-				pt, err = withTimeout(timeout, "poll time", hw.PollTime)
+				pt, err = core.WithTimeout(timeout, "poll time", hw.PollTime)
 			}
 			rt.pollMu.Lock()
 			rt.pollTime, rt.pollOK = pt, err == nil
@@ -123,7 +122,7 @@ func (rt *sourceRuntime) resetPoll() {
 
 // profileBackend serves the source profiles.
 type profileBackend struct {
-	p *Plugin
+	p *core.Plugin
 
 	mu       sync.RWMutex
 	runtimes map[string]*sourceRuntime // by profile id, never ""
@@ -133,7 +132,7 @@ type profileBackend struct {
 	stop      chan struct{}
 }
 
-func newProfileBackend(p *Plugin) *profileBackend {
+func newProfileBackend(p *core.Plugin) *profileBackend {
 	return &profileBackend{p: p, runtimes: map[string]*sourceRuntime{}, stop: make(chan struct{})}
 }
 
@@ -189,7 +188,7 @@ func (b *profileBackend) Stop() {
 			rt.c.Kill()
 		}
 		if rt.peg != nil {
-			_ = rt.peg.dispose()
+			_ = rt.peg.Dispose()
 		}
 		rt.mu.Unlock()
 	}
@@ -229,7 +228,7 @@ func (b *profileBackend) allRuntimes() []*sourceRuntime {
 
 // primaryID is the profile behind the primary source.
 func (b *profileBackend) primaryID() string {
-	return b.p.defaultProfileID()
+	return defaultProfileID(b.p)
 }
 
 // profileID maps a source id to the profile that serves it.
@@ -243,7 +242,7 @@ func (b *profileBackend) profileID(sourceID string) string {
 // sourceIDs lists the profiles, in their stored order, and then the sources
 // that tiles still name but that no profile serves any more.
 func (b *profileBackend) sourceIDs() []string {
-	profiles, _ := b.p.sourceProfiles()
+	profiles, _ := sourceProfiles(b.p)
 	ids := make([]string, 0, len(profiles))
 	known := map[string]bool{}
 	for _, sp := range profiles {
@@ -252,7 +251,7 @@ func (b *profileBackend) sourceIDs() []string {
 	}
 
 	var removed []string
-	for id := range b.p.referencedSourceIDs() {
+	for id := range referencedSourceIDs(b.p) {
 		if id != hwsensorsservice.LocalSourceID && !known[id] {
 			removed = append(removed, id)
 		}
@@ -262,7 +261,7 @@ func (b *profileBackend) sourceIDs() []string {
 }
 
 func (b *profileBackend) profileByID(id string) (lhmSourceProfile, bool) {
-	profiles, _ := b.p.sourceProfiles()
+	profiles, _ := sourceProfiles(b.p)
 	for _, sp := range profiles {
 		if sp.ID == id {
 			return sp, true
@@ -347,9 +346,9 @@ func startSourceClientLocked(rt *sourceRuntime) error {
 		return err
 	}
 
-	g, err := newProcessExitGroup()
+	g, err := core.NewProcessExitGroup()
 	if err == nil {
-		if attachProcessToJob(g, cmd.Process) == nil {
+		if core.AttachProcessToJob(g, cmd.Process) == nil {
 			rt.peg = g
 		}
 	}
@@ -420,7 +419,7 @@ func (s profileSource) PollPeriod() time.Duration { return s.pollPeriod }
 // pollPeriod is how often a profile's poll time moves: the plugin fetches
 // every source once per poll interval.
 func (b *profileBackend) pollPeriod() time.Duration {
-	return b.p.pollInterval()
+	return b.p.PollInterval()
 }
 
 // activeSourceIDs are the profiles whose poll time is kept fresh: the
@@ -428,10 +427,10 @@ func (b *profileBackend) pollPeriod() time.Duration {
 // Settings tile shows. Other profiles are fetched only for the catalog.
 func (b *profileBackend) activeSourceIDs() map[string]bool {
 	active := map[string]bool{b.primaryID(): true}
-	for id := range b.p.referencedSourceIDs() {
+	for id := range referencedSourceIDs(b.p) {
 		active[b.profileID(id)] = true
 	}
-	for _, id := range b.p.selectedProfiles() {
+	for _, id := range selectedProfiles(b.p) {
 		active[id] = true
 	}
 	return active
@@ -485,7 +484,7 @@ func (b *profileBackend) Sources(timeout time.Duration) ([]hwsensorsservice.Sour
 		return nil, fmt.Errorf("LHM bridge not ready")
 	}
 
-	out := make([]hwsensorsservice.Source, 0, len(ids)+1)
+	out := make([]hwsensorsservice.Source, 0, len(ids))
 	primarySrc := profileSource{id: hwsensorsservice.LocalSourceID, name: primarySourceName, pollPeriod: period}
 	for i, id := range ids {
 		if id == primary {
@@ -560,7 +559,7 @@ func (b *profileBackend) Sensors(timeout time.Duration) ([]hwsensorsservice.Sens
 				errs[i] = err
 				return
 			}
-			sensors, err := withTimeout(timeout, "sensors", hw.Sensors)
+			sensors, err := core.WithTimeout(timeout, "sensors", hw.Sensors)
 			if err != nil {
 				errs[i] = err
 				return
@@ -597,16 +596,16 @@ func (b *profileBackend) Readings(uid string, timeout time.Duration) ([]hwsensor
 	if err != nil {
 		return nil, err
 	}
-	return withTimeout(timeout, "readings", func() ([]hwsensorsservice.Reading, error) {
+	return core.WithTimeout(timeout, "readings", func() ([]hwsensorsservice.Reading, error) {
 		return hw.ReadingsForSensorID(sensorID)
 	})
 }
 
 // referencedSourceIDs collects the sources named in the sensor UIDs of the
 // tiles that are on the deck now.
-func (p *Plugin) referencedSourceIDs() map[string]bool {
+func referencedSourceIDs(p *core.Plugin) map[string]bool {
 	ids := map[string]bool{}
-	for _, uid := range p.sensorUIDsInUse() {
+	for _, uid := range p.SensorUIDsInUse() {
 		sourceID, _ := hwsensorsservice.SplitSensorUID(uid)
 		ids[sourceID] = true
 	}
@@ -642,7 +641,7 @@ func migrateSourceProfiles(s *lhmGlobalSettings) bool {
 
 // setLhmEndpoint updates host/port on the default source profile; the
 // backend restarts that profile's bridge.
-func (p *Plugin) setLhmEndpoint(host string, port int) {
+func setLhmEndpoint(p *core.Plugin, host string, port int) {
 	if host == "" {
 		host = "127.0.0.1"
 	}
@@ -652,7 +651,7 @@ func (p *Plugin) setLhmEndpoint(host string, port int) {
 
 	defaultID := ""
 	changed := false
-	gs := p.changeSourceProfiles(func(s *lhmGlobalSettings) {
+	gs := changeSourceProfiles(p, func(s *lhmGlobalSettings) {
 		defaultID = s.DefaultSourceProfileID
 		for i := range s.SourceProfiles {
 			sp := &s.SourceProfiles[i]
@@ -671,7 +670,7 @@ func (p *Plugin) setLhmEndpoint(host string, port int) {
 		return
 	}
 
-	p.storeGlobalSettings(gs, "setLhmEndpoint")
-	p.sourcesChanged(true, "setLhmEndpoint")
+	p.StoreGlobalSettings(gs, "setLhmEndpoint")
+	p.SourcesChanged(true, "setLhmEndpoint")
 	log.Printf("LHM endpoint changed to %s:%d for source %s, restarting bridge\n", host, port, defaultID)
 }
