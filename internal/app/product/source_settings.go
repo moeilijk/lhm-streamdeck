@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
-	hwsensorsservice "github.com/moeilijk/lhm-streamdeck/pkg/service"
+	core "github.com/moeilijk/streamdeck-core/plugin"
+	hwsensorsservice "github.com/moeilijk/streamdeck-core/service"
 )
 
 // Settings stored before sources moved into the sensor UID name their source

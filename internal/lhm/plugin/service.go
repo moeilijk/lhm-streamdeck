@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	hwsensorsservice "github.com/moeilijk/lhm-streamdeck/pkg/service"
+	hwsensorsservice "github.com/moeilijk/streamdeck-core/service"
 )
 
 const (

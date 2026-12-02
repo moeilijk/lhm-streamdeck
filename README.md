@@ -259,4 +259,6 @@ Based on the excellent [hwinfo-streamdeck](https://github.com/moeilijk/hwinfo-st
 
 [GPL-3.0](LICENSE). As a derivative of the hwinfo-streamdeck plugin, this project carries the same license, applied with the permission of Shayne Sweeney, the original author.
 
-The plugin embeds the font Roboto Condensed Bold, which is licensed under the [Apache License 2.0](pkg/graph/fonts/LICENSE.txt). The license text ships with the plugin in `licenses/RobotoCondensed-LICENSE.txt`.
+The plugin embeds the font Roboto Condensed Bold, which is licensed under the [Apache License 2.0](https://github.com/moeilijk/streamdeck-core/blob/main/graph/fonts/LICENSE.txt). The license text ships with the plugin in `licenses/RobotoCondensed-LICENSE.txt`.
+
+The plugin also ships the font DejaVu Sans Bold, which is licensed under the Bitstream Vera license. The license text ships with the plugin in `licenses/DejaVuSans-LICENSE.txt`.

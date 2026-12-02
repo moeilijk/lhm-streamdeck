@@ -3,7 +3,7 @@ package main
 import (
 	"github.com/hashicorp/go-plugin"
 	lhmplugin "github.com/moeilijk/lhm-streamdeck/internal/lhm/plugin"
-	hwsensorsservice "github.com/moeilijk/lhm-streamdeck/pkg/service"
+	hwsensorsservice "github.com/moeilijk/streamdeck-core/service"
 )
 
 func main() {

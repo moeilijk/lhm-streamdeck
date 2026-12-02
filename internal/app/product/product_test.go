@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
+	core "github.com/moeilijk/streamdeck-core/plugin"
 )
 
 // The core takes its names from the product, as it does in the plugin.

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
+	core "github.com/moeilijk/streamdeck-core/plugin"
 )
 
 // A tile, slot, dial page or favorite that names the default profile by id

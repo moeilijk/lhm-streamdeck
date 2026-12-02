@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
+	core "github.com/moeilijk/streamdeck-core/plugin"
 )
 
 // convertJSON runs the conversion on a stored settings object and returns

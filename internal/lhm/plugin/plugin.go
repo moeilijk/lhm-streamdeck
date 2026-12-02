@@ -3,7 +3,7 @@ package plugin
 import (
 	"time"
 
-	hwsensorsservice "github.com/moeilijk/lhm-streamdeck/pkg/service"
+	hwsensorsservice "github.com/moeilijk/streamdeck-core/service"
 )
 
 // Plugin adapts the Libre Hardware Monitor service to the gRPC interface.

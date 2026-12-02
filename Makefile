@@ -51,7 +51,12 @@ debug:
 	-@install-plugin.bat
 # @xcopy com.moeilijk.lhm.sdPlugin $(APPDATA)\\Elgato\\StreamDeck\\Plugins\\com.moeilijk.lhm.sdPlugin\\ /E /Q /Y
 
-verify:
+# The files shared with the other plugins come from the module streamdeck-core
+# (scripts/core-assets.sh). Everything that tests, packs or deploys needs them.
+core-assets:
+	bash scripts/core-assets.sh
+
+verify: core-assets
 	@unformatted="$$(gofmt -l $$(git ls-files '*.go'))"; \
 	if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
 	$(GOTARGETENV) $(GOCMD) build ./...
@@ -64,6 +69,7 @@ verify:
 	bash scripts/test-av-check-files.sh
 	node scripts/test-av-online-check.js
 	bash scripts/test-deckbridge-lock.sh
+	bash scripts/test-retry-on-vsock.sh
 	bash scripts/test-defender-vm-lock.sh
 	python3 scripts/test-defender-vm-summary.py
 	bash scripts/test-fix-settings-title-alignment.sh
@@ -81,7 +87,7 @@ verify:
 # (#121). REBUILD_BINARIES=1 ships the fresh ones regardless. make release
 # records the two Windows binaries in release-hashes.txt: run it before the
 # release commit and commit that file with the release.
-release: verify
+release: core-assets verify
 	bash scripts/release-binaries.sh windows
 	@mkdir -p build
 	-@rm -f build/com.moeilijk.lhm.streamDeckPlugin build/com.moeilijk.lhm-[0-9]*.streamDeckPlugin
@@ -96,7 +102,7 @@ release: verify
 # source manifest.json is backed up byte-for-byte and restored afterwards, so
 # the release path never leaves the working tree dirty (json.dumps would
 # otherwise reformat the file).
-release-linux: verify plugin-linux
+release-linux: core-assets verify plugin-linux
 	bash scripts/release-binaries.sh linux
 	-@rm -f build/com.moeilijk.lhm-linux*.streamDeckPlugin
 	@mkdir -p build
@@ -131,9 +137,9 @@ verify-release:
 # AV_CHECK_FLAGS: --upload (submit unknown files), --reanalyze (VirusTotal rescan), --offline, --update.
 AV_CHECK_FLAGS?=
 AV_CHECK_PKG?=
-av-check:
+av-check: core-assets
 	bash scripts/av-check.sh $(AV_CHECK_FLAGS) $(AV_CHECK_PKG)
 
 # Version bumps are explicit. Commit/release paths must not mutate manifest.json.
-bump-version:
-	./scripts/bump-manifest-version.sh
+bump-version: core-assets
+	bash scripts/bump-manifest-version.sh

@@ -3,9 +3,9 @@ package product
 import (
 	"fmt"
 
-	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
 	lhmplugin "github.com/moeilijk/lhm-streamdeck/internal/lhm/plugin"
-	hwsensorsservice "github.com/moeilijk/lhm-streamdeck/pkg/service"
+	core "github.com/moeilijk/streamdeck-core/plugin"
+	hwsensorsservice "github.com/moeilijk/streamdeck-core/service"
 )
 
 // The product-specific side of "Reset on press" (see reset.go).

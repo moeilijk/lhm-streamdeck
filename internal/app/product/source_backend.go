@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-plugin"
-	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
-	hwsensorsservice "github.com/moeilijk/lhm-streamdeck/pkg/service"
+	core "github.com/moeilijk/streamdeck-core/plugin"
+	hwsensorsservice "github.com/moeilijk/streamdeck-core/service"
 )
 
 // The product-specific side of the sensor sources (see source_backend.go).

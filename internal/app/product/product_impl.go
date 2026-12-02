@@ -3,7 +3,7 @@ package product
 import (
 	"encoding/json"
 
-	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
+	core "github.com/moeilijk/streamdeck-core/plugin"
 )
 
 // lhmProduct is Libre Hardware Monitor as the core knows it: the Product of

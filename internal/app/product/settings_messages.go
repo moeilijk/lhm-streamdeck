@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
+	core "github.com/moeilijk/streamdeck-core/plugin"
 )
 
 // The product's part of the Settings inspector: the source profiles.

@@ -8,7 +8,7 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/moeilijk/lhm-streamdeck/pkg/graph"
+	"github.com/moeilijk/streamdeck-core/graph"
 )
 
 const (

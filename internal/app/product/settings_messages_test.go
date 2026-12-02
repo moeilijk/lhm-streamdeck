@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
+	core "github.com/moeilijk/streamdeck-core/plugin"
 )
 
 // settingsMessage sends one message of the Settings inspector of the tile

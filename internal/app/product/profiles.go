@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"log"
 
-	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
+	core "github.com/moeilijk/streamdeck-core/plugin"
 )
 
 // The source profiles as they are stored: in the global settings, and the

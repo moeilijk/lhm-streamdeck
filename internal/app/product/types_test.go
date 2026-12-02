@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
+	core "github.com/moeilijk/streamdeck-core/plugin"
 )
 
 // The core keeps the fields Libre Hardware Monitor stores as keys it does not

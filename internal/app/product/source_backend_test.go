@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
-	hwsensorsservice "github.com/moeilijk/lhm-streamdeck/pkg/service"
-	"github.com/moeilijk/lhm-streamdeck/pkg/streamdeck/sdtest"
+	core "github.com/moeilijk/streamdeck-core/plugin"
+	hwsensorsservice "github.com/moeilijk/streamdeck-core/service"
+	"github.com/moeilijk/streamdeck-core/streamdeck/sdtest"
 )
 
 // profileHW is the bridge of one source profile in these tests.

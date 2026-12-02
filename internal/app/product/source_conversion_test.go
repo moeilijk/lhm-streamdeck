@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	core "github.com/moeilijk/lhm-streamdeck/internal/app/streamdeckplugin"
-	hwsensorsservice "github.com/moeilijk/lhm-streamdeck/pkg/service"
+	core "github.com/moeilijk/streamdeck-core/plugin"
+	hwsensorsservice "github.com/moeilijk/streamdeck-core/service"
 )
 
 // These tests pin down, for every kind of stored lhm setting, which reading a
