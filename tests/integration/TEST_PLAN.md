@@ -166,24 +166,3 @@ Each test deletes any leftover slots first, creates new tiles, tests the feature
 4b. Profile count back to initial
 
 **Off:** original default restored, new profile deleted, mock reset, settings tile deleted
-
----
-
-## Hardware test — #48 Linux hwmon (manual, native Linux only)
-
-DeckBridge on WSL runs the Windows binary; the hwmon code path requires native Linux with a real Stream Deck.
-
-**New tiles:** settings, reading
-
-**On:** add source profile with host empty or 127.0.0.1, set as default
-- Expected: sensors from /sys/class/hwmon visible without lhm-companion running
-
-**Test:**
-- Configure reading tile with a hwmon sensor (e.g. CPU Package temperature)
-- Set a threshold → verify it fires on overshoot
-- Set EMA smoothing → verify value is smooth
-
-**Off:** change source profile host to a remote address (e.g. 192.168.x.x:8085)
-- Expected: plugin switches to HTTP polling, hwmon no longer active
-- Expected: tile shows disconnected until lhm-companion is reachable at that address
-- Delete the local profile, restore original default, delete tiles

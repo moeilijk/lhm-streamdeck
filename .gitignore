@@ -115,9 +115,11 @@ com.moeilijk.lhm.sdPlugin/lhm.log
 /com.moeilijk.lhm.sdPlugin/pi_utils.js
 /com.moeilijk.lhm.sdPlugin/settings_pi.html
 /com.moeilijk.lhm.sdPlugin/settings_pi.js
+/scripts/av-check.sh
 /scripts/av-online-check.js
 /scripts/bump-manifest-version.ps1
 /scripts/bump-manifest-version.sh
+/scripts/check-reproducible.sh
 /scripts/deckbridge-lock.sh
 /scripts/defender-scan.sh
 /scripts/defender-scan/mpclient-win.c
@@ -126,6 +128,9 @@ com.moeilijk.lhm.sdPlugin/lhm.log
 /scripts/defender-vm/firstlogon.ps1
 /scripts/defender-vm/summary.py
 /scripts/defender-vm/windows-update.ps1
+/scripts/deploy-deckbridge.sh
+/scripts/deploy-local.sh
+/scripts/dial-harness.js
 /scripts/ensure-deckbridge-dials.js
 /scripts/fix-settings-title-alignment.ps1
 /scripts/live-e2e-guard.js
@@ -134,6 +139,10 @@ com.moeilijk.lhm.sdPlugin/lhm.log
 /scripts/product-texts-baseline.js
 /scripts/product-texts-lib.js
 /scripts/product_env.py
+/scripts/release-binaries.sh
+/scripts/retry-on-vsock.sh
+/scripts/run-integration-tests.sh
+/scripts/scan-release.sh
 /scripts/stop-deckbridge.sh
 /scripts/test-add-delete-render.js
 /scripts/test-av-check-files.sh
@@ -142,6 +151,7 @@ com.moeilijk.lhm.sdPlugin/lhm.log
 /scripts/test-deckbridge-lock.sh
 /scripts/test-defender-vm-lock.sh
 /scripts/test-defender-vm-summary.py
+/scripts/test-derived-pi.js
 /scripts/test-dial-bulk-live-e2e.js
 /scripts/test-dial-bulk-render.js
 /scripts/test-dial-derived-live-e2e.js
@@ -156,14 +166,24 @@ com.moeilijk.lhm.sdPlugin/lhm.log
 /scripts/test-product-texts-pi.js
 /scripts/test-reading-options-render.js
 /scripts/test-reading-pi.js
+/scripts/test-retry-on-vsock.sh
 /scripts/test-settings-e2e.ps1
 /scripts/test-settings-pi.js
 /scripts/test-source-filter-pi.js
+/scripts/verify-release.sh
+/scripts/verify-settings-pi.sh
 /scripts/virustotal-file.js
 /scripts/with-deckbridge.sh
 /tests/integration/helpers.js
 /tests/integration/test-clock.js
+/tests/integration/test-composite-global-suppress.js
 /tests/integration/test-composite-thresholds.js
 /tests/integration/test-derived-thresholds.js
+/tests/integration/test-favorites.js
+/tests/integration/test-global-settings-complete.js
+/tests/integration/test-global-thresholds.js
 /tests/integration/test-per-tile-thresholds.js
+/tests/integration/test-reading-options.js
+/tests/integration/test-settings-tile.js
+/tests/integration/test-source-gone.js
 # <<< streamdeck-core

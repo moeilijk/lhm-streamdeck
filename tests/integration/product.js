@@ -11,6 +11,14 @@
 //   mockSource(available)         takes the source away or brings it back
 //   mockReadings()                min, value and max of every reading, by path
 //   mockResetMinMax(path)         narrows the recorded range to the current value
+//   settingsStatusProblem(payload) what is wrong with the product's part of the
+//                                 status a Settings inspector gets, or ''
+//   productGlobalSettings(gs)     { settings, summary, problem }: what the
+//                                 product stores in the global settings, in
+//                                 a few words, and why it is no starting
+//                                 point for a test ('' when it is)
+//   mockRecordRange(path, min, max, pollMs)  the source reports this recorded range
+//   resetOnPressTests(t)          the tests of "Reset on press" for this source
 const http = require('http');
 const PRODUCT = require('../../scripts/product-env');
 const { connectPI, waitForMessage, sendToPlugin, sleep } = require('./helpers');
@@ -140,8 +148,113 @@ async function prepareSource(wsPort, settingsContext) {
   return newProfile.id;
 }
 
+// ── The status of a settings tile ─────────────────────────────────────────────
+// Libre Hardware Monitor adds its source profiles to the status.
+function settingsStatusProblem(payload) {
+  if (!Array.isArray(payload.sourceProfiles)) {
+    return `sourceProfiles missing: ${JSON.stringify(payload.sourceProfiles)}`;
+  }
+  return '';
+}
+
+// ── The recorded range of a reading ───────────────────────────────────────────
+// mockRecordRange makes the source report min..max as the recorded range of
+// a reading: the mock server records what it is given, so the range is
+// narrowed to the current value and then widened.
+async function mockRecordRange(path, min, max, pollMs) {
+  await mockResetMinMax(path);
+  await mockSet(path, min);
+  await sleep(pollMs * 2);
+  await mockSet(path, max);
+  await sleep(pollMs * 2);
+}
+
+// ── Reset on press ────────────────────────────────────────────────────────────
+// Libre Hardware Monitor can reset the MIN/MAX of a sensor, so "Reset on
+// press" is offered and a key press resets the selected sensor. t holds the
+// tile and the helpers of test-reading-options.js.
+async function resetOnPressTests(t) {
+  const { wsPort, piPort, ctx, keyIndex, action, pollMs, resetPath, otherPath,
+    pass, fail, connectPI, getTileSettings, setOption, graphLevels, pressKey } = t;
+
+  // ── TEST 1: option is off by default, a key press changes nothing ───────────
+  console.log('\n[test 1] default: a key press does not reset MIN/MAX');
+  let s = await getTileSettings(wsPort, ctx, action);
+  if (s.resetMinMaxOnPress) fail('test 1 — resetMinMaxOnPress is on for a new tile');
+  {
+    const { ws, payload } = await connectPI(wsPort, ctx, action);
+    ws.close();
+    if (payload.resetSupported === true) pass('test 1 — the inspector payload says the source can reset MIN/MAX');
+    else fail(`test 1 — resetSupported is ${JSON.stringify(payload.resetSupported)}, expected true`);
+  }
+  const before = await mockReadings();
+  const histBefore = await graphLevels(piPort, keyIndex);
+  await pressKey(piPort, keyIndex);
+  await sleep(pollMs * 3);
+  let now = await mockReadings();
+  if (now[resetPath].min === before[resetPath].min && now[resetPath].max === before[resetPath].max) {
+    pass(`test 1 — source keeps its range ${before[resetPath].min}..${before[resetPath].max} with the option off`);
+  } else {
+    fail(`test 1 — source range changed with the option off: ${JSON.stringify(now[resetPath])}`);
+  }
+  const histStill = await graphLevels(piPort, keyIndex);
+  if (histBefore.levels >= 2 && histStill.levels >= 2) {
+    pass(`test 1 — the key keeps its graph history (${histStill.levels} levels) with the option off`);
+  } else {
+    fail(`test 1 — expected a graph with history before and after the press, got ${histBefore.levels} and ${histStill.levels} levels`);
+  }
+
+  // ── TEST 2: option persists ─────────────────────────────────────────────────
+  console.log('\n[test 2] the option is stored on the tile');
+  await setOption(wsPort, ctx, 'resetMinMaxOnPress', true);
+  s = await getTileSettings(wsPort, ctx, action);
+  if (s.resetMinMaxOnPress === true) pass('test 2 — resetMinMaxOnPress=true persisted');
+  else fail(`test 2 — resetMinMaxOnPress not persisted: ${JSON.stringify(s.resetMinMaxOnPress)}`);
+
+  // ── TEST 3: key press resets the selected sensor only ───────────────────────
+  console.log('\n[test 3] key press resets MIN/MAX of the selected sensor');
+  const histFull = await graphLevels(piPort, keyIndex);
+  await pressKey(piPort, keyIndex);
+  await sleep(pollMs * 2 + 500);
+  now = await mockReadings();
+  const r = now[resetPath];
+  if (r.min === r.value && r.max === r.value) pass(`test 3 — source MIN/MAX collapsed to the current value (${r.value})`);
+  else fail(`test 3 — source MIN/MAX not reset: ${JSON.stringify(r)}`);
+  const o = now[otherPath];
+  if (o.min === before[otherPath].min && o.max === before[otherPath].max) pass('test 3 — another sensor keeps its MIN/MAX');
+  else fail(`test 3 — another sensor changed: ${JSON.stringify(o)}`);
+
+  // ── TEST 4: the rendered key lost its history ───────────────────────────────
+  console.log('\n[test 4] the key image starts a fresh graph');
+  const histAfter = await graphLevels(piPort, keyIndex);
+  if (histFull.levels >= 2 && histAfter.levels === 1 && histAfter.columns === histAfter.width) {
+    pass(`test 4 — graph history cleared on the key (${histFull.levels} levels before, flat after)`);
+  } else {
+    fail(`test 4 — graph history not cleared: ${histFull.levels} levels before, ${histAfter.levels} after`);
+  }
+  await mockSet(resetPath, 85);
+  await sleep(pollMs * 4);
+  const histLater = await graphLevels(piPort, keyIndex);
+  if (histLater.levels >= 2) pass(`test 4 — the graph records again after the reset (${histLater.levels} levels)`);
+  else fail(`test 4 — the graph stopped after the reset (${histLater.levels} levels)`);
+}
+
+// ── The global settings ───────────────────────────────────────────────────────
+// Libre Hardware Monitor stores its source profiles and which one is the
+// default. A test that checks they are kept needs more than the one profile
+// every installation starts with.
+function productGlobalSettings(gs) {
+  const profiles = Array.isArray(gs.sourceProfiles) ? gs.sourceProfiles : [];
+  return {
+    settings: { sourceProfiles: gs.sourceProfiles, defaultSourceProfileId: gs.defaultSourceProfileId },
+    summary: `${profiles.length} profiles`,
+    problem: profiles.length < 2 ? 'expected at least 2 source profiles' : '',
+  };
+}
+
 module.exports = {
   MOCK_PORT, MOCK_HOST,
-  prepareSource,
+  prepareSource, settingsStatusProblem, productGlobalSettings,
+  mockRecordRange, resetOnPressTests,
   mockSet, mockReset, mockSource, mockReadings, mockResetMinMax,
 };

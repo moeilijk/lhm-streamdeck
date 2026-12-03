@@ -119,12 +119,12 @@ release-linux: core-assets verify plugin-linux
 
 # Builds the Windows and the Linux binaries from two clones of HEAD in
 # different directories and fails when they differ (#121).
-reproducible:
+reproducible: core-assets
 	bash scripts/check-reproducible.sh
 
 # Rebuilds a published release from its tag and compares the binaries with
 # release-hashes.txt: make verify-release TAG=v2.2.0
-verify-release:
+verify-release: core-assets
 	bash scripts/verify-release.sh $(TAG)
 
 # Antivirus check of a packed artifact (issue #93): the Microsoft Defender
