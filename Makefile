@@ -66,6 +66,7 @@ verify: core-assets
 	bash scripts/verify-settings-pi.sh
 	python3 scripts/test-linux-manifest.py
 	python3 scripts/test-manifest-action-names.py
+	bash scripts/test-core-assets.sh
 	bash scripts/test-av-check-files.sh
 	node scripts/test-av-online-check.js
 	bash scripts/test-deckbridge-lock.sh
