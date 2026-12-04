@@ -69,6 +69,9 @@ func (s *sensor) Name() string { return s.name }
 // the plugin qualifies the UIDs with the source profile.
 func (s *sensor) SourceID() string { return hwsensorsservice.LocalSourceID }
 
+// Category is the category by the kind of hardware in the sensor id.
+func (s *sensor) Category() string { return categoryOfHardwareID(s.id) }
+
 // Service polls Libre Hardware Monitor and provides cached sensor data.
 type Service struct {
 	url    string
@@ -227,7 +230,7 @@ func buildSnapshot(root *node) (map[string]*sensor, []string, map[string][]*read
 				sid = n.SensorID
 			}
 			if _, ok := sensors[sid]; !ok {
-				name := determineSensorName(ancestors)
+				name := cleanName(determineSensorName(ancestors))
 				sensors[sid] = &sensor{id: sid, name: name}
 				sensorOrder = append(sensorOrder, sid)
 			}
@@ -246,7 +249,8 @@ func buildSnapshot(root *node) (map[string]*sensor, []string, map[string][]*read
 				// Remove once LHM ships the upstream fix (>= v0.9.7) and duplicate
 				// SensorIds no longer occur.
 				if usedIDs[sid][r.id] {
-					r.id = disambiguateReadingID(sid, n.SensorID, r.label, usedIDs[sid])
+					// n.Text and not the cleaned label: the id must stay what it was.
+					r.id = disambiguateReadingID(sid, n.SensorID, n.Text, usedIDs[sid])
 				}
 				usedIDs[sid][r.id] = true
 				readings[sid] = append(readings[sid], r)
@@ -347,7 +351,7 @@ func newReading(sensorID string, n *node) *reading {
 	return &reading{
 		id:              makeReadingID(sensorID, n.SensorID),
 		path:            n.SensorID,
-		label:           n.Text,
+		label:           cleanName(n.Text),
 		unit:            unit,
 		typ:             n.Type,
 		typeI:           rt,

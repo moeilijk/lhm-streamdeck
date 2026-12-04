@@ -7,7 +7,7 @@ toolchain go1.26.11
 require (
 	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0
 	github.com/hashicorp/go-plugin v1.8.0
-	github.com/moeilijk/streamdeck-core v0.3.4
+	github.com/moeilijk/streamdeck-core v0.4.2
 	golang.org/x/image v0.48.0
 )
 

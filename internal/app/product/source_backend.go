@@ -514,11 +514,13 @@ type qualifiedSensor struct {
 	uid      string
 	name     string
 	sourceID string
+	category string
 }
 
 func (s qualifiedSensor) ID() string       { return s.uid }
 func (s qualifiedSensor) Name() string     { return s.name }
 func (s qualifiedSensor) SourceID() string { return s.sourceID }
+func (s qualifiedSensor) Category() string { return s.category }
 
 // Sensors lists the sensors of the primary source with plain UIDs and those
 // of every other profile with UIDs qualified by the profile id.
@@ -569,6 +571,7 @@ func (b *profileBackend) Sensors(timeout time.Duration) ([]hwsensorsservice.Sens
 					uid:      hwsensorsservice.ComposeSensorUID(sid, s.ID()),
 					name:     s.Name(),
 					sourceID: sid,
+					category: s.Category(),
 				})
 			}
 		}(i, sid)

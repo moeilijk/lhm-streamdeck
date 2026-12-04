@@ -39,7 +39,7 @@ func (h *profileHW) PollTime() (uint64, error) {
 
 func (h *profileHW) Sensors() ([]hwsensorsservice.Sensor, error) {
 	h.wait()
-	return []hwsensorsservice.Sensor{stubSensor{id: "/cpu", name: h.name + " CPU"}}, nil
+	return []hwsensorsservice.Sensor{stubSensor{id: "/cpu", name: h.name + " CPU", category: hwsensorsservice.CategoryCPU}}, nil
 }
 
 func (h *profileHW) ReadingsForSensorID(id string) ([]hwsensorsservice.Reading, error) {
@@ -52,11 +52,12 @@ func (h *profileHW) ReadingsForSensorID(id string) ([]hwsensorsservice.Reading, 
 
 func (h *profileHW) Sources() ([]hwsensorsservice.Source, error) { return nil, nil }
 
-type stubSensor struct{ id, name string }
+type stubSensor struct{ id, name, category string }
 
 func (s stubSensor) ID() string       { return s.id }
 func (s stubSensor) Name() string     { return s.name }
 func (s stubSensor) SourceID() string { return "" }
+func (s stubSensor) Category() string { return s.category }
 
 // lhmReading is a reading a bridge of these tests returns.
 type lhmReading struct {
