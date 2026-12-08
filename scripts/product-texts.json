@@ -4,10 +4,12 @@
     "sensorsHeading": "Libre Hardware Monitor Sensors"
   },
   "composite_pi.html": {
-    "unavailableHtml": "<summary>Unable To Communicate With Libre Hardware Monitor</summary><p>The plugin is unable to communicate with Libre Hardware Monitor.</p><p>Make sure it's running and the remote web server is enabled on port 8085.</p>"
+    "unavailableHtml": "<summary>Unable To Communicate With Libre Hardware Monitor</summary><p>The plugin is unable to communicate with Libre Hardware Monitor.</p><p>Make sure it's running and the remote web server is enabled on port 8085.</p>",
+    "sensorsHeading": "Libre Hardware Monitor Sensors"
   },
   "derived_pi.html": {
-    "unavailableHtml": "<summary>Unable To Communicate With Libre Hardware Monitor</summary><p>The plugin is unable to communicate with Libre Hardware Monitor.</p><p>Make sure it's running and the remote web server is enabled on port 8085.</p>"
+    "unavailableHtml": "<summary>Unable To Communicate With Libre Hardware Monitor</summary><p>The plugin is unable to communicate with Libre Hardware Monitor.</p><p>Make sure it's running and the remote web server is enabled on port 8085.</p>",
+    "sensorsHeading": "Libre Hardware Monitor Sensors"
   },
   "dial_pi.html": {
     "unavailableHtml": "<summary>Unable To Communicate With Libre Hardware Monitor</summary><p>Make sure Libre Hardware Monitor is running and its remote web server is enabled.</p>",
