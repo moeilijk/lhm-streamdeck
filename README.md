@@ -88,7 +88,10 @@ The plugin can monitor more than one Libre Hardware Monitor endpoint at the same
 
 - Use the **Settings** action to create a source profile for each machine you want to monitor.
 - Give each profile a name plus host/port so you can switch between local and remote systems cleanly.
-- Set a **default source** for new tiles, then override the **Profile** per reading, composite, or derived tile as needed.
+- Set a **Default Source** for new tiles.
+- With more than one source profile, every tile and dial has a **Source** section in its Property Inspector. **Tile source** there moves the tile to another machine: every sensor on it becomes the same sensor on that machine. A Composite or Derived tile that reads more than one machine shows `Mixed`.
+- **Source filter** chooses the machine whose sensors the Sensor list shows. It does not change the tile until you pick a sensor from that list. It stands above **Find** and **Category**, under the heading of the sensors.
+- A source that cannot be reached has `(unavailable)` after its name. The Property Inspector of a tile on such a source shows the plugin error with **Tile source** above it, so the tile can be moved to a machine that is there.
 
 This is the main workflow for multi-machine Libre Hardware Monitor setups.
 
@@ -102,25 +105,21 @@ The **Composite Dashboard** action displays 2–4 sensor readings on a single St
 
 In its Property Inspector:
 
-- **Mode** – choose what renders on the tile: `Text only`, `Graph only`, or `Graph + Text`.
 - **Slots** – choose how many readings to display (2, 3, or 4).
-- **Update every** – override the global poll interval for this tile only (`Use global`, `1s`, `2s`, `5s`, `10s`, `30s`, `60s`).
-- **Smoothing** – EMA factor α (0.1–1.0). `1.0` = no smoothing. Threshold evaluation always uses the raw value.
-- Per slot:
-  - **Mode** – optionally override the tile mode for this slot: use the tile mode, `Text only`, `Graph only`, or `Graph + Text`.
-  - **Sensor / Reading** – select the sensor and reading to display.
-  - **Label** – optional custom label; leave blank to use the reading name.
-  - **Highlight / Fill / Value text / Title text / Background** – per-slot colors.
-  - **Fill alpha** – graph fill transparency (0–100).
-  - **Min / Max** – fixed graph scale; leave blank to auto-scale.
-  - **Title size / Value size** – font sizes for the label and value.
-  - **Format** – printf-style format string (default: `%.0f`).
-  - **Divisor** – divide the raw value before display (e.g. `1000` to convert MB → GB).
-  - **Graph unit** – time axis scale for the graph.
-  - **Graph height** – render this slot's graph in the bottom N% of its area (10–100).
-  - **Line thickness** – width of the highlight stroke at the current value (1–4 px).
-  - **Text stroke** – outline around title/value labels, with a configurable stroke color.
-  - **Thresholds** – each slot has its own independent threshold list with the same full feature set as the standard tile (operator, value, colors, alert text, hysteresis, dwell, cooldown, sticky, snooze). Slot thresholds only affect that slot's graph area.
+- Per slot, the sections of the standard tile for one reading:
+  - **Sensor / Reading** – select the sensor and reading to display. **Find** and **Category** above the slots filter the sensor lists.
+  - **Label** – optional custom label. Leave it blank to use the reading name.
+  - **Favorites** – save the reading of the slot as a favorite, or put a saved favorite in the slot.
+  - **Display** – title and value size, **Unit** with its size, offset and color, **Value offset**, **Display** (follow the key, or `Both`, `Graph only`, `Text only` for this slot), graph height, line thickness, **Graph style**, text stroke, the colors, **Title Text** and **Fill alpha** (graph fill transparency, 0–100).
+  - **Scale** – **Range**, Min/Max and **Graph Unit**, with **Format** and **Divisor** under **Advanced**.
+  - **Thresholds** and **Global Thresholds** – each slot has its own threshold list with the full feature set of the standard tile. A slot threshold only affects the graph area of that slot. Its alert text is drawn under the value of the slot.
+- **Whole Key** – what holds for the key as a whole:
+  - **Display** – **Line spacing**, **Display** (`Both`, `Graph only`, `Text only`), **Condensed font** and **Text backdrop**.
+  - **Timing & Smoothing** – **Update every**, **Smoothing**, **Waiting title**, **Idle title** and **Idle after**.
+  - **Scale** – **Reset on press** resets the recorded MIN/MAX of every slot.
+  - **Alert Snooze** – the snooze presets a key press steps through.
+
+The options work as described under [Display options](#display-options-standard-tile).
 
 Graphs are composited with lighten blending so overlapping areas remain readable. Text is drawn as an overlay on top.
 
@@ -130,26 +129,16 @@ The **Derived Metric** action combines 2–8 sensor readings into one computed v
 
 In its Property Inspector:
 
-- **Profile** – choose which source profile this tile reads from.
+- **Tile source / Source filter** – see [Multi-machine source profiles](#multi-machine-source-profiles). Both appear with more than one source profile.
 - **Formula** – select **sum**, **average**, **max**, **min**, **delta**, or **pct**.
-- **Slots** – choose how many readings participate in the formula (2–8; `delta` uses 2).
-- **Update every** – override the global poll interval for this tile only (`Use global`, `1s`, `2s`, `5s`, `10s`, `30s`, `60s`).
-- **Smoothing** – EMA factor α (0.1–1.0). `1.0` = no smoothing. Threshold evaluation always uses the raw value.
+- **Slots** – choose how many readings participate in the formula (2–8, `delta` uses 2).
+- **All sensors** – set every slot to the same sensor in one step.
 - Per slot:
-  - **Favorite / Sensor / Reading** – choose the input reading directly or apply a saved favorite.
-  - **Divisor** – divide the raw slot value before the formula runs.
-  - **Graph unit** – normalize the slot reading before aggregation when needed.
-- Tile-wide:
-  - **Title / Value size** – font sizes for the title and value.
-  - **Highlight / Fill / Value text / Title text / Background** – tile colors.
-  - **Min / Max** – fixed graph scale; leave blank to auto-scale.
-  - **Format** – printf-style format string for the computed value.
-  - **Divisor** – divide the final computed value after the formula runs.
-  - **Graph unit** – output unit for the graph/value display.
-  - **Graph height** – render the graph in the bottom N% of the tile (10–100).
-  - **Line thickness** – width of the highlight stroke at the current value (1–4 px).
-  - **Text stroke** – outline around title/value labels, with a configurable stroke color.
+  - **Sensor / Reading** – choose the input reading. **Find** and **Category** above filter the sensor lists.
+  - **Favorites** – save the reading of the slot as a favorite, or put a saved favorite in the slot.
+  - **Scale** – **Graph Unit** normalizes the slot reading before the formula runs, **Divisor** under **Advanced** divides it.
 - **Presets** – save and reload derived metric setups so common formulas can be reused quickly.
+- **Display**, **Timing & Smoothing**, **Scale**, **Alert Snooze**, **Thresholds** and **Global Thresholds** – the sections of the standard tile, for the computed value. They work as described under [Display options](#display-options-standard-tile) and [Threshold alerts](#threshold-alerts). **Title Text** under **Display** sets the color of the title, and **Reset on press** resets the recorded MIN/MAX of every slot.
 
 ### Plugin Settings tile
 
@@ -170,20 +159,14 @@ Changes to a profile's Host and Port take effect immediately; tiles that target 
 
 ### Stream Deck+ Dial Carousel
 
-The **Dial Carousel** action turns a single dial into a scrollable list of sensor readings. Rotate the dial to cycle through the readings, press the dial to toggle an overview, and tap the touch strip to acknowledge or snooze an active alert (the same as pressing a key). It is built on the Stream Deck `Encoder` controller and was tested on the Stream Deck +; any Stream Deck device that exposes a dial with a touch strip can use it.
+The **Dial Carousel** action turns a single dial into a scrollable list of tiles. Rotate the dial to cycle through the pages, press the dial to toggle an overview, and tap the touch strip to acknowledge or snooze an active alert (the same as pressing a key). It is built on the Stream Deck `Encoder` controller and was tested on the Stream Deck +. Any Stream Deck device that exposes a dial with a touch strip can use it.
 
 In its Property Inspector:
 
-- **Pages** – add, reorder, and remove readings; the selected page is the one shown on the device.
-- Per page (the same controls as a standard reading tile):
-  - **Sensor / Reading** – select the sensor and reading for this page.
-  - **Display** – `Both`, `Graph only`, or `Text only`, plus graph height, line thickness and text stroke.
-  - **Scale** – Min / Max (leave blank to auto-derive from the reading), Format, Divisor and Graph unit.
-  - **Smoothing** – optional EMA smoothing for the displayed value; threshold checks always use the raw value.
-  - **Colors / Fonts** – highlight, fill, value text, title text, background; title and value font size (`0` = automatic).
-  - **Thresholds / Snooze / Global thresholds** – the full standard threshold feature set per page, including type-scoped global thresholds with per-page suppression.
+- **Pages** – add, reorder, and remove pages. The selected page is the one shown on the device.
+- **Add tile** – adds a page that is a tile of the chosen kind: a reading, a **Composite Dashboard**, a **Derived Metric** or a **Clock**. Select a page in the list and the Property Inspector of that tile opens below the list, with the sections it has on a key.
 - **Bulk Add** – create many pages at once by rule (all readings on a sensor, a numbered set such as all CPU cores, or the same reading across matching sensors), with a live preview, individual deselect, and a name template (tokens `%n` number, `%r` reading, `%s` sensor).
-- **Derived** – add a page that shows a formula over several readings instead of one reading. The list holds the presets saved in the Property Inspector of a **Derived Metric** tile. The page gets its own copy of the preset under the name of the preset, so changing or deleting the preset later leaves the page as it is. Scale, display, smoothing and thresholds work as on any other page. To change the formula or its readings, change the preset on a Derived Metric tile and add the page again.
+- **Derived** – add a Derived Metric page from a preset. The list holds the presets saved in the Property Inspector of a **Derived Metric** tile. The page gets its own copy of the preset under the name of the preset, so changing or deleting the preset later leaves the page as it is. The formula and its readings can be changed on the page itself.
 - Dial-wide:
   - **Default view** – start in `Fullscreen` or `Overview`.
   - **Overview style** – `Stacked` (full-width strips) or `Carousel` (cards).
@@ -196,11 +179,12 @@ Each new page is given a distinct default colour from a palette so the list is e
 
 ### Clock tile
 
-The **Clock** action shows the local time of the computer with the weekday above it and the date below it. It needs no sensor source and keeps running while Libre Hardware Monitor is stopped. Its Property Inspector has three settings:
+The **Clock** action shows the local time of the computer with the weekday above it and the date below it. It needs no sensor source and keeps running while Libre Hardware Monitor is stopped. In its Property Inspector:
 
 - **Language** – the language of the weekday and the month. The list holds the languages the plugin's font can draw, 31 at the moment, each under its own name. A key shows English until a language is chosen.
 - **Time format** – `24 hour`, or `12 hour` with AM/PM next to the date.
 - **Colon** – `Slow fade` fades the colon out and in over eight seconds, `Static` keeps it lit.
+- **Display** – **Condensed font**, **Text backdrop**, **Text stroke**, and the colors of the background, the time and the date.
 
 ### Display options (standard tile)
 
@@ -226,7 +210,7 @@ The **Scale** section sets the range of the graph:
 - **Range** – `Manual` uses the Min/Max fields. `Auto (recent history)` fits the range to the readings that are in the graph at that moment, with some padding. A tile holds 72 readings, about 72 seconds at one reading per second, and a longer **Update every** covers a longer period. `Sensor Min / Max` follows the MIN/MAX that the source has recorded for the selected sensor. Neither automatic mode says anything about safe limits for the hardware. The manual limits are kept when you switch modes, and the points already in the graph are redrawn when the range changes.
 - **Reset on press** – with it enabled, pressing the key resets the recorded MIN/MAX of the selected sensor in Libre Hardware Monitor and clears the graph history of the tile. Other sensors are not touched. It is off by default. While an alert is active, a press snoozes or clears the alert as before. The source has to support the reset: Libre Hardware Monitor 0.9.6, or lhm-companion 0.1.16 or newer. With any other source the tile stays as it is and the plugin log gets an error.
 
-The composite and derived tiles have the same Update every and Smoothing controls at tile level, and Graph height / Line thickness / Text stroke in their appearance settings (per slot for composite).
+The **Composite Dashboard** and **Derived Metric** tiles have the same **Display**, **Timing & Smoothing** and **Scale** sections. A Composite tile has the options of one reading per slot and the options of the key under **Whole Key**.
 
 ### Title behavior
 

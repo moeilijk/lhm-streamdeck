@@ -14,3 +14,5 @@ a1d85492aa5b1774bec609a6789dd6b11750dfaf13889dfb177cd665f34f5326  v2.1.1/lhm.exe
 ffaa0e30f6c2c5b1f849e3565f474cebec1aaf54f139076237c89dfe93ab96a4  v2.1.1/linux/lhm  built:v2.1.1
 f431a2fa585191e444794fec64824018177305201aa28e0c87e616cd8596340b  v2.1.1/linux/lhm-bridge  built:v2.1.1
 d01d8ee68f4ec611cf9e92613efc4c23d0aacdc7f5a1c2075aea117168c05f3b  v2.1.1/linux/lhm-companion  built:v2.1.1
+31bd2fd18b7d84e5c4d55772a4a0ba96517a22552b9718deaf53b99af084b834  v3.0.0/lhm.exe  built:v3.0.0
+e23d9a152aa8dfb004af2cc7ee98f1c93c9bc3768dca8093c06c819fc2bb4c1e  v3.0.0/lhm-bridge.exe  built:v3.0.0
