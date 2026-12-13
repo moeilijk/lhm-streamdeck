@@ -68,7 +68,7 @@ type lhmReading struct {
 }
 
 func (r lhmReading) ID() int32                { return r.id }
-func (r lhmReading) TypeI() int32             { return 0 }
+func (r lhmReading) TypeName() string         { return "" }
 func (r lhmReading) Type() string             { return r.typ }
 func (r lhmReading) Label() string            { return r.label }
 func (r lhmReading) Unit() string             { return r.unit }

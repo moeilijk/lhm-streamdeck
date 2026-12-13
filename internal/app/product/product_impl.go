@@ -3,6 +3,7 @@ package product
 import (
 	"encoding/json"
 
+	lhmplugin "github.com/moeilijk/lhm-streamdeck/internal/lhm/plugin"
 	core "github.com/moeilijk/streamdeck-core/plugin"
 )
 
@@ -14,6 +15,10 @@ type lhmProduct struct{}
 func New() core.Product { return lhmProduct{} }
 
 func (lhmProduct) Info() core.ProductInfo {
+	readingTypes := make([]core.ReadingType, 0, len(lhmplugin.ReadingTypes))
+	for _, t := range lhmplugin.ReadingTypes {
+		readingTypes = append(readingTypes, core.ReadingType{Name: t.Name, Label: t.Label})
+	}
 	return core.ProductInfo{
 		ID:           productID,
 		Name:         productName,
@@ -22,6 +27,7 @@ func (lhmProduct) Info() core.ProductInfo {
 		GlobalKeys:   productGlobalKeys,
 		TileKeys:     productTileKeys,
 		SettingsKeys: productSettingsKeys,
+		ReadingTypes: readingTypes,
 	}
 }
 

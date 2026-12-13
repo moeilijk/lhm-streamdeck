@@ -38,7 +38,7 @@ type reading struct {
 	label           string
 	unit            string
 	typ             string
-	typeI           hwsensorsservice.ReadingType
+	typeName        string
 	value           float64
 	normalizedValue float64
 	min             float64
@@ -47,7 +47,7 @@ type reading struct {
 }
 
 func (r *reading) ID() int32                { return r.id }
-func (r *reading) TypeI() int32             { return int32(r.typeI) }
+func (r *reading) TypeName() string         { return r.typeName }
 func (r *reading) Type() string             { return r.typ }
 func (r *reading) Label() string            { return r.label }
 func (r *reading) Unit() string             { return r.unit }
@@ -345,7 +345,6 @@ func newReading(sensorID string, n *node) *reading {
 	min, _ := parseValue(n.Min)
 	max, _ := parseValue(n.Max)
 
-	rt := mapReadingType(n.Type)
 	normalizedVal := hwsensorsservice.NormalizeToBytes(val, unit)
 
 	return &reading{
@@ -354,7 +353,7 @@ func newReading(sensorID string, n *node) *reading {
 		label:           cleanName(n.Text),
 		unit:            unit,
 		typ:             n.Type,
-		typeI:           rt,
+		typeName:        readingTypeName(n.Type),
 		value:           val,
 		normalizedValue: normalizedVal,
 		min:             min,
@@ -408,26 +407,5 @@ func disambiguateReadingID(sensorID, readingID, label string, used map[int32]boo
 		if !used[id] {
 			return id
 		}
-	}
-}
-
-func mapReadingType(t string) hwsensorsservice.ReadingType {
-	switch strings.ToLower(t) {
-	case "temperature":
-		return hwsensorsservice.ReadingTypeTemp
-	case "voltage":
-		return hwsensorsservice.ReadingTypeVolt
-	case "fan":
-		return hwsensorsservice.ReadingTypeFan
-	case "power":
-		return hwsensorsservice.ReadingTypePower
-	case "clock":
-		return hwsensorsservice.ReadingTypeClock
-	case "current":
-		return hwsensorsservice.ReadingTypeCurrent
-	case "load", "control", "level":
-		return hwsensorsservice.ReadingTypeUsage
-	default:
-		return hwsensorsservice.ReadingTypeOther
 	}
 }

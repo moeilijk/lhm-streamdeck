@@ -119,7 +119,6 @@ com.moeilijk.lhm.sdPlugin/lhm.log
 /scripts/av-online-check.js
 /scripts/bump-manifest-version.ps1
 /scripts/bump-manifest-version.sh
-/scripts/check-core-version.sh
 /scripts/check-reproducible.sh
 /scripts/deckbridge-lock.sh
 /scripts/defender-scan.sh
@@ -148,7 +147,6 @@ com.moeilijk.lhm.sdPlugin/lhm.log
 /scripts/test-add-delete-render.js
 /scripts/test-av-check-files.sh
 /scripts/test-av-online-check.js
-/scripts/test-check-core-version.sh
 /scripts/test-clock-pi.js
 /scripts/test-deckbridge-lock.sh
 /scripts/test-defender-vm-lock.sh
@@ -171,6 +169,8 @@ com.moeilijk.lhm.sdPlugin/lhm.log
 /scripts/test-profile-read.js
 /scripts/test-reading-options-render.js
 /scripts/test-reading-pi.js
+/scripts/test-reading-types-pi.js
+/scripts/test-release-core.sh
 /scripts/test-retry-on-vsock.sh
 /scripts/test-settings-e2e.ps1
 /scripts/test-settings-pi.js

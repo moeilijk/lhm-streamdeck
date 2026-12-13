@@ -1,4 +1,6 @@
 GOCMD=go
+# A go.work of whoever builds plays no part: go.mod says what is built.
+export GOWORK=off
 # Release binaries must not depend on where or from which commit they are
 # built (#121): -trimpath drops the absolute source paths, -buildvcs=false
 # drops the commit stamp, so a commit that leaves the Go code alone leaves
@@ -15,7 +17,7 @@ SDPLUGINDIR=./com.moeilijk.lhm.sdPlugin
 PROTOS=$(wildcard ./*/**/**/*.proto)
 PROTOPB=$(PROTOS:.proto=.pb.go)
 
-plugin:
+plugin: core-assets
 	$(GOTARGETENV) $(GOBUILD) -o $(SDPLUGINDIR)/lhm.exe ./cmd/lhm_streamdeck_plugin
 	$(GOTARGETENV) $(GOBUILD) -o $(SDPLUGINDIR)/lhm-bridge.exe ./cmd/lhm-bridge
 	-@install-plugin.bat
@@ -25,7 +27,7 @@ plugin:
 # companion is already listening on the local endpoint.
 COMPANION_DIR?=$(HOME)/projects/GitHub/lhm-companion
 
-plugin-linux:
+plugin-linux: core-assets
 	GOOS=linux GOARCH=amd64 $(GOBUILD) -o $(SDPLUGINDIR)/lhm ./cmd/lhm_streamdeck_plugin
 	GOOS=linux GOARCH=amd64 $(GOBUILD) -o $(SDPLUGINDIR)/lhm-bridge ./cmd/lhm-bridge
 	cd $(COMPANION_DIR) && GOOS=linux GOARCH=amd64 go build $(GOBUILDFLAGS) -o $(abspath $(SDPLUGINDIR))/lhm-companion ./cmd/lhm-companion
@@ -46,13 +48,14 @@ $(PROTOPB): $(PROTOS)
 # 	@xcopy com.moeilijk.lhm.sdPlugin $(APPDATA)\\Elgato\\StreamDeck\\Plugins\\com.moeilijk.lhm.sdPlugin\\ /E /Q /Y
 # 	@start-streamdeck.bat
 
-debug:
+debug: core-assets
 	$(GOTARGETENV) $(GOBUILD) -o $(SDPLUGINDIR)/lhm.exe ./cmd/lhm_debugger
 	-@install-plugin.bat
 # @xcopy com.moeilijk.lhm.sdPlugin $(APPDATA)\\Elgato\\StreamDeck\\Plugins\\com.moeilijk.lhm.sdPlugin\\ /E /Q /Y
 
-# The files shared with the other plugins come from the module streamdeck-core
-# (scripts/core-assets.sh). Everything that tests, packs or deploys needs them.
+# Fetches the newest tag of streamdeck-core and puts the files shared with the
+# other plugins in place (scripts/core-assets.sh). Everything that builds,
+# tests, packs or deploys starts with it.
 core-assets:
 	bash scripts/core-assets.sh
 
