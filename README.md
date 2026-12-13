@@ -89,7 +89,7 @@ The plugin can monitor more than one Libre Hardware Monitor endpoint at the same
 - Use the **Settings** action to create a source profile for each machine you want to monitor.
 - Give each profile a name plus host/port so you can switch between local and remote systems cleanly.
 - Set a **Default Source** for new tiles.
-- With more than one source profile, every tile and dial has a **Source** section in its Property Inspector. **Tile source** there moves the tile to another machine: every sensor on it becomes the same sensor on that machine. A Composite or Derived tile that reads more than one machine shows `Mixed`.
+- With more than one source profile, the Libre Hardware Monitor, Composite Dashboard, Derived Metric and Dial Carousel actions have a **Source** section in their Property Inspector. **Tile source** there moves the tile to another machine: every sensor on it becomes the same sensor on that machine. A Composite or Derived tile that reads more than one machine shows `Mixed`.
 - **Source filter** chooses the machine whose sensors the Sensor list shows. It does not change the tile until you pick a sensor from that list. It stands above **Find** and **Category**, under the heading of the sensors.
 - A source that cannot be reached has `(unavailable)` after its name. The Property Inspector of a tile on such a source shows the plugin error with **Tile source** above it, so the tile can be moved to a machine that is there.
 
