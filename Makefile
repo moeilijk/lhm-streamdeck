@@ -60,7 +60,7 @@ core-assets:
 	bash scripts/core-assets.sh
 
 verify: core-assets
-	@unformatted="$$(gofmt -l $$(git ls-files '*.go'))"; \
+	@unformatted="$$("$$($(GOCMD) env GOROOT)/bin/gofmt" -l $$(git ls-files '*.go'))"; \
 	if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
 	$(GOTARGETENV) $(GOCMD) build ./...
 	$(GOTARGETENV) $(GOBUILD) -o $(SDPLUGINDIR)/lhm.exe ./cmd/lhm_streamdeck_plugin

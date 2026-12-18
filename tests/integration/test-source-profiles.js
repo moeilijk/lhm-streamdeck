@@ -16,6 +16,7 @@ const PRODUCT = require("../../scripts/product-env");
 
 const SETTINGS_ACTION = PRODUCT.action("settings");
 const READING_ACTION = PRODUCT.action("reading");
+const DIAL_ACTION = PRODUCT.action("dial");
 const KEY_SETTINGS = 31;
 const KEY_TILE = 9;
 const SENSOR = '/mockcpu/0';
@@ -153,12 +154,20 @@ async function run() {
       return i >= 0 ? r.sensorUid.slice(0, i) : '';
     }))];
 
-    let catalogP = nextCatalog();
-    sendToPlugin(tws, tileCtx, READING_ACTION, { sdpi_collection: { key: 'propertyInspectorConnected', value: 'property_inspector' } });
-    const first = await catalogP;
-    const reading = (first.readings || []).find(r => r.sensorUid === SENSOR);
-    if (!reading) { tws.close(); throw new Error(`no reading of ${SENSOR} in the catalog`); }
+    // The plugin answers the inspector as soon as it is connected: that
+    // catalog is in the buffer of the connection before anyone waits for it.
+    let catalogP;
+    const opened = tws.piPayloads.find(pl => pl.catalog);
+    const first = opened ? opened.catalog : await nextCatalog();
+    // The inspector of a Reading tile gets the readings of its sensor when
+    // the sensor is chosen, as the list it shows.
+    const readingsP = waitForMessage(tws, msg => {
+      const pl = (msg.event === 'sendToPropertyInspector' && msg.payload) || {};
+      if (Array.isArray(pl.readings) && pl.readings.length > 0) return pl.readings;
+    });
     sdpi(tws, tileCtx, READING_ACTION, 'sensorSelect', SENSOR);
+    const reading = (await readingsP)[0];
+    if (!reading) { tws.close(); throw new Error(`no reading of ${SENSOR} for the inspector`); }
     await sleep(500);
     sdpi(tws, tileCtx, READING_ACTION, 'readingSelect', String(reading.id));
     await sleep(800);
@@ -171,12 +180,37 @@ async function run() {
     } else {
       fail(`test 5a — sources ${JSON.stringify(first.sources)}, default profile ${initialDefault}`);
     }
-    const firstSources = sourcesOfReadings(first);
-    if (first.source === '' && firstSources.length === 1 && firstSources[0] === '') {
-      pass('test 5b — the catalog of a tile on Default carries the readings of the default profile only');
+    // A Reading inspector reads the sensors, the sources and the favorites of
+    // the catalog. The readings of a whole source are for the dial inspector,
+    // which lists them for its pages: a Reading inspector that waits for them
+    // opens later for nothing.
+    const sensorUids = (first.sensors || []).map(x => x.uid);
+    if (first.source === '' && sensorUids.includes(SENSOR) && (first.readings || []).length === 0) {
+      pass('test 5b — the catalog of a Reading tile on Default lists the sensors and carries no readings');
     } else {
-      fail(`test 5b — catalog source ${JSON.stringify(first.source)}, readings of ${JSON.stringify(firstSources)}`);
+      fail(`test 5b — catalog source ${JSON.stringify(first.source)}, ${sensorUids.length} sensors, ${(first.readings || []).length} readings`);
     }
+    const dial = ((await (await fetch(`http://127.0.0.1:${piPort}/api/state`)).json()).slots || []).find(x => x && x.actionId === DIAL_ACTION);
+    if (!dial) throw new Error('no dial in the emulator');
+    const { ws: dws } = await connectPI(wsPort, dial.context, DIAL_ACTION);
+    const nextDialCatalog = () => waitForMessage(dws, msg => {
+      const pl = (msg.event === 'sendToPropertyInspector' && msg.payload) || {};
+      if (pl.catalog) return pl.catalog;
+    });
+    // "Test Profile" has no source behind it: its catalog names it and has
+    // no reading of another profile.
+    for (const [source, name, want] of [['', 'the default profile', 1], [newProfile.id, 'the other profile', 0]]) {
+      const dialCatalogP = nextDialCatalog();
+      sendToPlugin(dws, dial.context, DIAL_ACTION, { requestCatalogSource: source });
+      const dialCatalog = await dialCatalogP;
+      const of = sourcesOfReadings(dialCatalog);
+      if (dialCatalog.source === source && of.length === want && of.every(x => x === source)) {
+        pass(`test 5c — the catalog of the dial inspector carries the readings of ${name} only`);
+      } else {
+        fail(`test 5c — dial catalog source ${JSON.stringify(dialCatalog.source)}, readings of ${JSON.stringify(of)}`);
+      }
+    }
+    dws.close();
 
     console.log('\n[test 6] tile source');
     sendToPlugin(tws, tileCtx, READING_ACTION, { setTileSource: newProfile.id });
@@ -190,11 +224,10 @@ async function run() {
     catalogP = nextCatalog();
     sendToPlugin(tws, tileCtx, READING_ACTION, { requestCatalogSource: '' });
     const local = await catalogP;
-    const localSources = sourcesOfReadings(local);
-    if (local.source === '' && localSources.length === 1 && localSources[0] === '') {
-      pass('test 6b — requestCatalogSource returns the readings of the default profile');
+    if (local.source === '' && (local.sensors || []).some(x => x.uid === SENSOR)) {
+      pass('test 6b — requestCatalogSource answers the Reading inspector with the catalog of the default profile');
     } else {
-      fail(`test 6b — catalog source ${JSON.stringify(local.source)}, readings of ${JSON.stringify(localSources)}`);
+      fail(`test 6b — catalog source ${JSON.stringify(local.source)}, ${(local.sensors || []).length} sensors`);
     }
     sendToPlugin(tws, tileCtx, READING_ACTION, { setTileSource: '' });
     await sleep(1000);
