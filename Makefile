@@ -71,6 +71,7 @@ verify: core-assets
 	python3 scripts/test-manifest-action-names.py
 	bash scripts/test-core-assets.sh
 	bash scripts/test-av-check-files.sh
+	bash scripts/test-verify-windows-package.sh
 	node scripts/test-av-online-check.js
 	bash scripts/test-deckbridge-lock.sh
 	bash scripts/test-retry-on-vsock.sh
@@ -95,9 +96,13 @@ release: core-assets verify
 	bash scripts/release-binaries.sh windows
 	@mkdir -p build
 	-@rm -f build/com.moeilijk.lhm.streamDeckPlugin build/com.moeilijk.lhm-[0-9]*.streamDeckPlugin
+	@# The emulator of make verify builds the Linux binaries into the plugin
+	@# directory. They have no place in the package for Windows.
+	@rm -f $(SDPLUGINDIR)/lhm $(SDPLUGINDIR)/lhm-bridge $(SDPLUGINDIR)/lhm-companion
 	streamdeck pack com.moeilijk.lhm.sdPlugin --output build --force
-	@VER=$$(python3 scripts/manifest-version.py); \
+	@set -e; VER=$$(python3 scripts/manifest-version.py); \
 	mv build/com.moeilijk.lhm.streamDeckPlugin "build/com.moeilijk.lhm-$$VER.streamDeckPlugin"; \
+	python3 scripts/verify-windows-package.py "build/com.moeilijk.lhm-$$VER.streamDeckPlugin"; \
 	echo "artifact: build/com.moeilijk.lhm-$$VER.streamDeckPlugin"
 	$(MAKE) av-check AV_CHECK_PKG="build/com.moeilijk.lhm-$$(python3 scripts/manifest-version.py).streamDeckPlugin"
 
