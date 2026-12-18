@@ -72,6 +72,7 @@ verify: core-assets
 	bash scripts/test-core-assets.sh
 	bash scripts/test-av-check-files.sh
 	bash scripts/test-verify-windows-package.sh
+	bash scripts/test-verify-linux-package.sh
 	node scripts/test-av-online-check.js
 	bash scripts/test-deckbridge-lock.sh
 	bash scripts/test-retry-on-vsock.sh
@@ -117,6 +118,9 @@ release-linux: core-assets verify plugin-linux
 	@mkdir -p build
 	@cp $(SDPLUGINDIR)/manifest.json build/.manifest.orig
 	python3 scripts/make-linux-manifest.py $(SDPLUGINDIR)/manifest.json
+	@# OpenDeck starts the binary of CodePathLin. The Windows binaries have no
+	@# place in the package for Linux; make plugin below builds them again.
+	@rm -f $(SDPLUGINDIR)/lhm.exe $(SDPLUGINDIR)/lhm-bridge.exe
 	streamdeck pack $(SDPLUGINDIR) --output build --force --ignore-validation
 	@cp build/.manifest.orig $(SDPLUGINDIR)/manifest.json
 	@rm -f build/.manifest.orig

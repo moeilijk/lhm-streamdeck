@@ -67,6 +67,7 @@ Windows reputation services (Smart App Control, SmartScreen, Defender cloud prot
 - `marketplace-version.txt` holds the GitHub release that is live on the Elgato Marketplace. Update it when a Marketplace submission is published.
 - The "Release scan" workflow runs every week: the hash check and `govulncheck` on the latest GitHub release and on the Marketplace version, and the rebuild of the latest release. A failing job means a new release (or Marketplace update) is due, or the record does not match what is published.
 - The Linux package bundles `lhm-companion`, built from its own repository with the toolchain in its `go.mod`. Keep that toolchain current there.
+- The Linux package holds the Linux binaries only. `make release-linux` takes `lhm.exe` and `lhm-bridge.exe` out of the plugin directory before it packs, and `scripts/verify-linux-package.py` stops when a Windows binary is in the package. OpenDeck starts the binary named by `CodePathLin`.
 
 ## Antivirus check
 

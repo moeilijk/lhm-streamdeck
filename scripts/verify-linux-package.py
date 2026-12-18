@@ -49,6 +49,16 @@ def verify(path):
             except KeyError:
                 errors.append(f"native binary {binary!r} missing from package")
 
+        # OpenDeck starts the binary named by CodePathLin, and the plugin
+        # starts the Linux bridge: a Windows binary in this package is never
+        # run and has no place in it.
+        for info in z.infolist():
+            if info.is_dir():
+                continue
+            with z.open(info) as f:
+                if f.read(2) == b"MZ":
+                    errors.append(f"{info.filename} is a Windows binary ({info.file_size} bytes)")
+
         name_match = FILENAME_RE.match(os.path.basename(path))
         if not name_match:
             errors.append(f"artifact filename {os.path.basename(path)!r} does not match com.moeilijk.lhm-linux-X.Y.Z.streamDeckPlugin")
