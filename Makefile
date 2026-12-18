@@ -124,9 +124,10 @@ release-linux: core-assets verify plugin-linux
 	streamdeck pack $(SDPLUGINDIR) --output build --force --ignore-validation
 	@cp build/.manifest.orig $(SDPLUGINDIR)/manifest.json
 	@rm -f build/.manifest.orig
-	@VER=$$(python3 scripts/manifest-version.py); \
+	@set -e; VER=$$(python3 scripts/manifest-version.py); \
 	mv build/com.moeilijk.lhm.streamDeckPlugin "build/com.moeilijk.lhm-linux-$$VER.streamDeckPlugin"; \
-	python3 scripts/verify-linux-package.py "build/com.moeilijk.lhm-linux-$$VER.streamDeckPlugin"
+	python3 scripts/verify-linux-package.py "build/com.moeilijk.lhm-linux-$$VER.streamDeckPlugin"; \
+	bash scripts/test-opendeck-check.sh "build/com.moeilijk.lhm-linux-$$VER.streamDeckPlugin"
 	$(MAKE) av-check AV_CHECK_PKG="build/com.moeilijk.lhm-linux-$$(python3 scripts/manifest-version.py).streamDeckPlugin"
 	$(MAKE) plugin
 
