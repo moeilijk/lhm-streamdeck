@@ -180,8 +180,10 @@ com.moeilijk.lhm.sdPlugin/lhm.log
 /scripts/test-source-filter-pi.js
 /scripts/test-tile-parity-pi.js
 /scripts/test-tile-structure-pi.js
+/scripts/test-verify-windows-package.sh
 /scripts/verify-release.sh
 /scripts/verify-settings-pi.sh
+/scripts/verify-windows-package.py
 /scripts/virustotal-file.js
 /scripts/with-deckbridge.sh
 /tests/integration/helpers.js
