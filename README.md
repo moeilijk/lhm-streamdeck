@@ -6,6 +6,8 @@
 
 > The plugin now talks to [Libre Hardware Monitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) over its HTTP bridge.
 
+**Requirements:** Windows 10 or later, Libre Hardware Monitor 0.9.5 or later, Stream Deck software 7.1 or later. The Dial Carousel action needs a device with a dial and a touch strip, such as the Stream Deck+. On Linux the plugin runs in [OpenDeck](https://github.com/nekename/OpenDeck), see [Linux (OpenDeck)](#linux-opendeck).
+
 ## Motivation
 
 I wanted a local, open replacement for Stream Deck hardware monitoring without leaning on commercial tooling that did not fit my constraints. This fork keeps Shayne's original hwinfo plugin workflow while swapping the backend for Libre Hardware Monitor, adding multi-machine monitoring, and documenting the refreshed setup.
@@ -43,9 +45,11 @@ I wanted a local, open replacement for Stream Deck hardware monitoring without l
 
 ## Install and Setup the Plugin
 
-1. Download the latest pre-compiled plugin
+1. Install the plugin from the [Elgato Marketplace](https://marketplace.elgato.com/product/libre-hardware-monitor-af576388-8cbb-4d59-bdec-206dc3f4168e), or download the latest pre-compiled plugin
 
     [Plugin Releases](../../releases)
+
+    A new version is on GitHub first. The Marketplace follows once Elgato has reviewed it.
 
     > When upgrading, first uninstall: within the Stream Deck app choose "More Actions..." (bottom-right), locate "Libre Hardware Monitor" and choose "Uninstall". Your tiles and settings will be preserved.
 
@@ -55,23 +59,27 @@ I wanted a local, open replacement for Stream Deck hardware monitoring without l
 
     ![alt text](images/streamdeckinstall.png "Stream Deck Plugin Installation")
 
-4. Locate "Libre Hardware Monitor" under "Custom" in the action list
+4. Locate the actions under the "Libre Hardware Monitor" category in the action list
 
     ![alt text](images/streamdeckactionlist.png "Stream Deck Action List")
 
-5. The plugin includes four actions:
+5. The plugin includes six actions:
    - **Libre Hardware Monitor** for a single reading tile
    - **Composite Dashboard** for 2–4 readings on one key
    - **Derived Metric** for formulas across 2–8 readings
-   - **Settings** for source profiles, polling, and default tile appearance
+   - **Dial Carousel** for a list of tiles on a Stream Deck+ dial
+   - **Clock** for the local time, the weekday and the date
+   - **Settings** for source profiles, polling, the global threshold library, and default tile appearance
 
 6. Drag the action you want from the list to a tile in the canvas area
 
     ![alt text](images/dragaction.gif "Drag Action")
 
+    > This recording was made with an earlier version of the plugin, which had one action under "Custom".
+
 7. Configure the action to display the sensor reading you wish
 
-    ![alt text](images/configureaction.gif "Configure Action")
+    ![alt text](images/configureaction.png "Configure Action")
 
    The sensor picker supports **search**, **category filtering**, and **favorites**:
    - Use the search field to filter sensors by name.
@@ -80,7 +88,7 @@ I wanted a local, open replacement for Stream Deck hardware monitoring without l
 
 ### Linux (OpenDeck)
 
-A separate `com.moeilijk.lhm-linux.streamDeckPlugin` is published alongside the Windows release for [OpenDeck](https://github.com/nekename/OpenDeck) users. Install it the same way; configure a source profile pointing to an [lhm-companion](https://github.com/moeilijk/lhm-companion) endpoint.
+A separate `com.moeilijk.lhm-linux-X.Y.Z.streamDeckPlugin` is published alongside the Windows release for [OpenDeck](https://github.com/nekename/OpenDeck) users, on [Plugin Releases](../../releases) only. Install it the same way. On Linux the sensor data comes from [lhm-companion](https://github.com/moeilijk/lhm-companion), which the package brings along: for a source profile on the local machine the plugin uses a companion that already listens on that port, and starts its own when there is none. A profile for another machine points to the lhm-companion endpoint there.
 
 ### Multi-machine source profiles
 
@@ -152,8 +160,9 @@ In its Property Inspector you can set:
 - **Host** – the IP address or hostname where that profile's endpoint is running.
 - **Port** – the port the selected source profile listens on (default: `8085`).
 - **Default Source** – choose which profile new tiles should use by default.
-- **Interval** – how often the plugin polls LHM for new data (default: `1s`).
+- **Interval** – how often the plugin polls LHM for new data (`250ms` to `10s`, default: `1s`).
 - **Tile Appearance** – default background and text colors for all sensor tiles.
+- **Global Thresholds** – thresholds that are defined once and apply to every matching tile, see [Threshold alerts](#threshold-alerts).
 
 Changes to a profile's Host and Port take effect immediately; tiles that target that source reconnect automatically.
 
@@ -230,10 +239,32 @@ The **Composite Dashboard** and **Derived Metric** tiles have the same **Display
 - **Dwell time** – the threshold must be exceeded for this many milliseconds before the alert activates.
 - **Cooldown** – after an alert clears, it cannot trigger again until this many milliseconds have passed (default: 5000 ms).
 - **Sticky alerts** – once triggered, the alert stays active until cleared manually by pressing the key.
+- **Bring to front** – on a page of a Dial Carousel only. When the threshold triggers, its page becomes the active one on the dial.
+
+Thresholds can also be defined once under **Global Thresholds** in the Settings action, optionally for one **Sensor type** (temperature, fan, usage, and so on). Global thresholds apply to every matching tile automatically and can be suppressed per tile in its **Global Thresholds** section.
 
 #### Threshold snooze
 
 Press the key while an alert is active to step through snooze presets: **5m**, **15m**, **1h**, and **Until resumed**. Snoozed tiles render in a muted state with a countdown. Pressing again cycles to the next preset; pressing past the last preset resumes normal alert behavior.
+
+## Troubleshooting
+
+- **Tiles show "Libre Hardware Monitor Unavailable" or the placeholder image**: the plugin gets no data from the source of the tile. Check that Libre Hardware Monitor is running with its Remote Web Server active, and that the host and port of the source profile in the Settings action open `data.json` in a browser.
+- **A source has `(unavailable)` after its name**: the machine of that source profile does not answer. Tiles on other sources keep updating.
+- **A tile shows the placeholder, or a dial page "Reading missing", after an upgrade or a hardware change**: the reading the tile was set to is no longer there under its id. Open the tile's configuration and select the sensor and reading again.
+- **Reporting a bug**: the plugin writes a log to `%APPDATA%\Elgato\StreamDeck\Plugins\com.moeilijk.lhm.sdPlugin\lhm.log`. On Linux `lhm.log` is in the plugin folder, next to the `lhm` binary. The last lines are usually enough to pinpoint the problem. Please attach them to your issue.
+
+## Building from source
+
+Requires Go. The Windows binaries are pure Go and cross-compile from Linux/WSL. `make plugin-linux` also builds lhm-companion from a checkout of its repository, whose path is in `COMPANION_DIR`. Every build fetches the shared code from [streamdeck-core](https://github.com/moeilijk/streamdeck-core).
+
+```sh
+make plugin         # builds lhm.exe and lhm-bridge.exe into the .sdPlugin folder
+make plugin-linux   # builds the Linux binaries lhm, lhm-bridge and lhm-companion
+make verify         # builds the Windows binaries, runs the Go, Property Inspector and script tests
+make release        # packs build/com.moeilijk.lhm-X.Y.Z.streamDeckPlugin
+make release-linux  # packs build/com.moeilijk.lhm-linux-X.Y.Z.streamDeckPlugin
+```
 
 ## Credits
 

@@ -69,9 +69,9 @@ Each test deletes any leftover slots first, creates new tiles, tests the feature
 
 ---
 
-### test-derived-thresholds.js — keys 30–32
+### test-derived-thresholds.js — keys 24–26
 
-**New tiles:** settings (30), derived (31), reference reading (32)
+**New tiles:** settings (24), derived (25), reference reading (26)
 - Mock source profile configured
 - Derived tile: slotCount=2, formula=average, slot 0=CPU Package, slot 1=CPU Core 0
 - Reference reading tile: CPU Package
@@ -91,9 +91,9 @@ Each test deletes any leftover slots first, creates new tiles, tests the feature
 
 ---
 
-### test-composite-global-suppress.js — keys 40–42
+### test-composite-global-suppress.js — keys 17–19
 
-**New tiles:** settings (40), composite (41), reference reading (42)
+**New tiles:** settings (17), composite (18), reference reading (19)
 - Mock source profile configured
 - Composite slot 0 = CPU Package; reference reading tile = CPU Package
 
@@ -110,9 +110,9 @@ Each test deletes any leftover slots first, creates new tiles, tests the feature
 
 ---
 
-### test-settings-tile.js — key 50
+### test-settings-tile.js — key 27
 
-**New tile:** settings (50)
+**New tile:** settings (27)
 - Mock source profile configured as default
 
 **On:** settings tile connected with mock sensor server running
@@ -128,9 +128,9 @@ Each test deletes any leftover slots first, creates new tiles, tests the feature
 
 ---
 
-### test-favorites.js — keys 59–61
+### test-favorites.js — keys 28–30
 
-**New tiles:** settings (59), tile A reading (60), tile B reading (61)
+**New tiles:** settings (28), tile A reading (29), tile B reading (30)
 - Mock source profile configured
 - Tile A configured: sensor /mockcpu/0, reading CPU Package
 - Any pre-existing favorites removed
@@ -149,20 +149,119 @@ Each test deletes any leftover slots first, creates new tiles, tests the feature
 
 ---
 
-### test-source-profiles.js — key 70
+### test-source-profiles.js — keys 9 and 31
 
-**New tile:** settings (70)
+**New tiles:** reading tile (9), settings (31)
 - Mock source profile configured; initial profile count and default recorded
 
 **On:** add new source profile
 
-**Test (7 assertions):**
+**Test (16 assertions):**
 1a. Profile count = initial + 1
-1b. New profile name = "New Source"
-2.  Update: name="Test Profile", host=192.168.1.99, port=8090 → persisted
+1b. New profile has the default name
+1c. The settings tile shows the profile it added
+2.  Update name, host and port → persisted
 3a. Set new profile as default → defaultSourceProfileId updated in plugin
 3b. defaultSourceProfileId persisted to global settings file
+5a. The default profile is listed once in the source list of a tile
+5b. The catalog of a Reading tile on Default lists the sensors and carries no readings
+5c. The catalog of the dial inspector carries the readings of one source only
+6a. **Tile source** → the sensor moves to the other profile, the reading stays
+6b. requestCatalogSource answers the Reading inspector with the catalog of the default profile
+6c. The sensor moves back to Default
+7.  The tile is stored on Default once its profile is the default
 4a. Restore original default; delete new profile → profile removed from list
 4b. Profile count back to initial
+4c. The settings tile is back on the default profile
 
-**Off:** original default restored, new profile deleted, mock reset, settings tile deleted
+**Off:** original default restored, new profile deleted, mock reset, both tiles deleted
+
+---
+
+### test-source-gone.js — keys 4–7
+
+**New tiles:** settings (4), reading (5), composite (6), derived (7)
+- Reading, composite and derived tile set to mock sensors
+
+**Test:**
+1.  Each of the three tiles renders an image, and the three images differ
+2a. Source gone → reading tile leaves live rendering
+2b. Composite tile shows the placeholder of the reading tile
+2c. Derived tile shows the placeholder of the reading tile
+2d. The open composite inspector is told that the source is gone
+3a. Source back → composite tile resumes rendering
+3b. Derived tile resumes rendering
+3c. The open composite inspector gets its UI back
+4a. Source gone again → composite tile shows the placeholder again
+4b. Derived tile shows the placeholder again
+5.  Each inspector opens on the error, and the error carries the sensors of the tile and the list of sources
+
+**Off:** mock reset, all 4 tiles deleted
+
+---
+
+### test-reading-options.js — keys 14–16
+
+**New tiles:** settings (14), reading tile (15), reading tile for the Range modes on CPU Total (16)
+
+**Test:**
+1–4. **Reset on press**, the tests of the product in `product.js`: the inspector is told that the source can reset MIN/MAX; with the option off a press keeps the range of the source and the graph history; resetMinMaxOnPress=true persisted; a press collapses the MIN/MAX of the sensor to the current value and leaves another sensor alone; the graph history is cleared and records again
+5.  A new tile has no scaleMode (Manual); Manual 0..100 draws 54 % at that height of the key
+6.  scaleMode=auto persisted, the manual limits are kept, Auto draws 54 % on the range of the recent readings
+7.  scaleMode=sensor persisted, the source recorded 40..60, 45 % is drawn on that range
+8.  Back to Manual → 45 % is drawn on 0..100 again
+9.  The tile has no graphStyle (Classic); Classic fills the key with green at 95 % and draws no red
+10. graphStyle=soft persisted; Soft leaves a line and a faded fill
+11. Soft spectrum draws red at 95 %
+12. Back to Classic → the key is filled like Classic again
+13. The tile has no unit settings; value and unit are one white line
+14. unitDisplay, unitFontSize and unitTextColor persisted; the unit is drawn below the value, in its own size and color
+15. unitOffset 6 moves the unit 6 px down, valueOffset -6 moves the value 6 px up, an out-of-range unit size is refused
+16. Unit hidden → the value is drawn, the unit is not
+17. condensedFont persisted, unitDisplay back to the default
+18. textShadow persisted; the backdrop covers the fill
+19. **Idle title:** nothing stored on a tile that never set the options; hideWhenZero and a wait of 5 s persisted; the graph above zero and after 2.5 s of zero; faded to the title after the wait; back with a reading above zero; a reading of 0.3 that the tile shows as 0 fades too; switched off → nothing stored
+20. **Waiting title:** without the option the placeholder while the source is gone; showTitleWhenUnavailable persisted; with the option the title in place of the placeholder; the graph comes back with the source
+
+**Off:** mock reset, all 3 tiles deleted
+
+---
+
+### test-clock.js — key 17
+
+**New tile:** clock (17)
+
+**Test (7 assertions):**
+1.  A new clock key shows weekday, time and date
+2.  The colon fades: the image changes within 4 s
+3.  A static colon holds the image still
+4.  The settings of the inspector are stored on the key
+5.  The weekday follows the language (English → Dutch)
+6.  12 hour adds AM/PM to the date line
+7.  The clock keeps running without a sensor source
+
+**Off:** clock tile deleted
+
+---
+
+### test-global-settings-complete.js — keys 22–23
+
+**New tiles:** settings (22), derived (23)
+- The test adds a global threshold of its own, so that "unchanged" is checked on real content
+
+**On:** save a Derived preset
+
+**Test (11 assertions):**
+1a. The preset is stored
+1b. The settings of the product are unchanged
+1c. Favorites unchanged
+1d. Global thresholds unchanged
+1e. Refresh rate unchanged
+2a. Another refresh rate is stored
+2b. The presets are kept after that plugin write
+2c. The settings of the product are kept
+2d. Favorites kept
+2e. Global thresholds kept
+3.  Cleanup: presets, refresh rate and thresholds are back as before
+
+**Off:** preset and threshold removed, refresh rate restored, both tiles deleted

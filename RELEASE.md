@@ -42,6 +42,14 @@ Short user-facing explanation.
 
 For Marketplace updates, write only the Windows-relevant delta since the currently published Marketplace version.
 
+A Marketplace version has rules that Elgato does not document. They were measured in December 2026:
+
+- Keep the Marketplace release notes under 1500 characters, line breaks included. The longest notes found on 24 published plugin pages were 1508 bytes.
+- Maker Console refuses a package whose manifest has `Software.MinimumVersion` below `7.1` ("Stream Deck 7.1 or higher is required"). `streamdeck validate` does not catch this, so check the manifest in the package before the upload.
+- Elgato reviews a submission before it is live. `marketplace-version.txt` changes when the listing shows the new version, not at the upload.
+
+The first release of a new major is `X.0.0`, also when an earlier number of the previous major was withdrawn: the number shows that the Marketplace gets something new.
+
 ### Finding the current Marketplace version
 
 Do not ask which version is live on the Marketplace; look it up. The plugin's public listing is:
