@@ -141,6 +141,7 @@ com.moeilijk.lhm.sdPlugin/lhm.log
 /scripts/product-texts-lib.js
 /scripts/product_env.py
 /scripts/release-binaries.sh
+/scripts/require-current-tools.sh
 /scripts/retry-on-vsock.sh
 /scripts/run-integration-tests.sh
 /scripts/scan-release.sh
@@ -150,7 +151,9 @@ com.moeilijk.lhm.sdPlugin/lhm.log
 /scripts/test-av-online-check.js
 /scripts/test-clock-pi.js
 /scripts/test-deckbridge-lock.sh
+/scripts/test-defender-vm-current.sh
 /scripts/test-defender-vm-lock.sh
+/scripts/test-defender-vm-reboot.sh
 /scripts/test-defender-vm-summary.py
 /scripts/test-derived-pi.js
 /scripts/test-dial-bulk-live-e2e.js
@@ -174,13 +177,16 @@ com.moeilijk.lhm.sdPlugin/lhm.log
 /scripts/test-reading-pi.js
 /scripts/test-reading-types-pi.js
 /scripts/test-release-core.sh
+/scripts/test-require-current-tools.sh
 /scripts/test-retry-on-vsock.sh
 /scripts/test-settings-e2e.ps1
 /scripts/test-settings-pi.js
 /scripts/test-source-filter-pi.js
+/scripts/test-stop-deckbridge.sh
 /scripts/test-tile-parity-pi.js
 /scripts/test-tile-structure-pi.js
 /scripts/test-verify-windows-package.sh
+/scripts/use-current-node.sh
 /scripts/verify-release.sh
 /scripts/verify-settings-pi.sh
 /scripts/verify-windows-package.py
